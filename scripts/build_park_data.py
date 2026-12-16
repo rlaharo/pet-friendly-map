@@ -554,6 +554,31 @@ def main():
     std_kept = [r for r in std if not is_cult_dup(r)]
     print(f'문화시설 공원과 중복되는 표준공원 {len(std) - len(std_kept)}곳 제외 → {len(std_kept):,}곳')
 
+    # --- 3-3) 시군구 표기를 기존 데이터와 맞춘다 (예: '부천시 원미구' → '부천시') ---
+    culture_sg = collections.defaultdict(set)
+    for code, rows in culture.items():
+        for r in rows:
+            if r[6]:
+                culture_sg[code].add(r[6])
+    fixed = 0
+    for it in std_kept + pg:
+        code = it.get('_region') or region_of(it['addr'])
+        sg = it.get('sigungu') or sigungu_of(it['addr'])
+        if not sg or not code:
+            it['sigungu'] = sg
+            continue
+        pool = culture_sg.get(code, set())
+        if sg in pool:
+            continue
+        cand = [s for s in pool if sg.startswith(s + ' ') or sg.startswith(s)]
+        if cand:
+            best = max(cand, key=len)
+            it['sigungu'] = best
+            fixed += 1
+        else:
+            it['sigungu'] = sg
+    print(f'시군구 표기 통일 {fixed}곳')
+
     # --- 4) park 레이어 행 합치기 ---
     park_items = std_kept + pg
     by_region = collections.defaultdict(list)
@@ -563,7 +588,9 @@ def main():
             print('  ! 지역 판별 실패:', it['name'], it['addr'])
             continue
         kind = '반려견 놀이터' if it['src'] == 'pet' else it.get('kind', '')
-        row = [it['name'], kind, it['lat'], it['lng'], it['addr'], sigungu_of(it['addr']), it['dong'] if 'dong' in it else dong_of(it['addr'], ''),
+        row = [it['name'], kind, it['lat'], it['lng'], it['addr'],
+               it.get('sigungu') or sigungu_of(it['addr']),
+               it.get('dong') or dong_of(it['addr'], ''),
                it['area'], it.get('fac', ''), it['tel'], it['hours'], it['fee'], it['note'], it['updated'], it['src']]
         by_region[code].append(row)
 
