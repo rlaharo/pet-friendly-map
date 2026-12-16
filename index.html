@@ -3,62 +3,73 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>댕댕맵 — 전국 반려견 동반 지도</title>
-<meta name="description" content="동물병원·동물약국·카페·숙소·문화시설까지, 공공데이터로 만든 전국 반려견 동반 지도">
-<meta name="theme-color" content="#111827">
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
-<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css">
-<link rel="stylesheet" href="style.css?v=20261217">
+<title>함께가개 — 전국 반려견 동반 지도</title>
+<meta name="description" content="동물병원·동물약국·카페·식당·숙소·문화시설까지, 공공데이터 24,000여 곳을 지도에서 한눈에. 영업시간·주차·동반 조건까지 확인하세요.">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%90%BE%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://dapi.kakao.com">
+<link rel="stylesheet" href="style.css?v=20261217b">
 </head>
 <body>
-<header class="top">
-  <div class="top-row">
-    <div class="top-title">
-      <h1>🐾 댕댕맵</h1>
-      <p class="sub">전국 반려견 동반 시설 <span id="totalCount">–</span>곳 · 공공데이터</p>
-    </div>
-    <a class="calc" href="https://rlaharo.github.io/dog-calorie-calculator/" target="_blank" rel="noopener">
-      <span class="calc-ico" aria-hidden="true">🍚</span>
-      <span class="calc-tx"><b>사료 칼로리 계산기</b><small>하루 사료량 계산</small></span>
-    </a>
+
+<header class="bar">
+  <a class="brand" href="./" aria-label="함께가개 홈">
+    <span class="brand-paw" aria-hidden="true">🐾</span>
+    <span class="brand-tx">
+      <b>함께가개</b>
+      <small>전국 반려견 동반 지도 <span id="totalCount">–</span>곳</small>
+    </span>
+  </a>
+
+  <div class="search">
+    <span class="search-ico" aria-hidden="true">🔎</span>
+    <input id="q" type="search" autocomplete="off" placeholder="이름·동네 검색 (예: 부천, 중동, 24시, 애견카페)" aria-label="이름·동네 검색">
+    <button id="qClear" class="q-clear" type="button" aria-label="검색어 지우기" hidden>✕</button>
   </div>
+
+  <button id="locate" class="ghost" type="button"><span aria-hidden="true">📍</span><span class="ghost-tx">내 위치</span></button>
+  <a class="ghost" href="https://rlaharo.github.io/dog-calorie-calculator/" target="_blank" rel="noopener">
+    <span aria-hidden="true">🍚</span><span class="ghost-tx">사료 칼로리</span>
+  </a>
+  <button id="listBtn" class="ghost only-mobile" type="button"><span aria-hidden="true">☰</span><span class="ghost-tx">목록</span></button>
 </header>
 
-<p class="soon">🛠️ 실제 방문·야외석 동반 가능 정보 <b>제보 기능 준비 중</b></p>
-
-<div class="controls">
-  <div class="row regions">
-    <select id="region" aria-label="시도 선택">
-      <option value="">전국</option>
-    </select>
-    <select id="sigungu" aria-label="시·군·구 선택" disabled>
-      <option value="">전체 시/군/구</option>
-    </select>
-  </div>
-  <div class="row acts">
-    <button id="locate" class="btn">📍 내 위치</button>
-    <button id="foodBtn" class="btn food">🍽️ 식당·카페</button>
-  </div>
-  <div class="row search">
-    <input id="q" type="search" placeholder="이름·동네 검색 (예: 부천, 중동, 24시, 애견카페)" aria-label="이름·동네 검색">
-  </div>
+<div class="filters">
+  <select id="region" aria-label="시도 선택"><option value="">전국</option></select>
+  <select id="sigungu" aria-label="시·군·구 선택" disabled><option value="">전체 시/군/구</option></select>
+  <span class="divider" aria-hidden="true"></span>
   <div class="chips" id="cats" role="group" aria-label="카테고리">
-    <button class="chip on" data-cat="">전체</button>
+    <button class="chip on" data-cat="" type="button">전체</button>
   </div>
-  <div class="meta"><span id="shown">불러오는 중…</span><span id="status"></span></div>
+  <div class="count" id="shown" role="status">불러오는 중…</div>
 </div>
 
-<div id="map" role="application" aria-label="지도"></div>
+<main class="stage">
+  <div id="map" role="application" aria-label="반려견 동반 지도"></div>
+  <div id="mapMsg" class="mapmsg" hidden></div>
 
-<section class="sheet" id="sheet">
-  <button class="sheet-handle" id="sheetToggle" aria-expanded="false">목록 보기 <span id="sheetCount"></span></button>
-  <div class="sheet-note" id="sheetNote"></div>
-  <ul id="list"></ul>
-</section>
+  <div class="teaser">🛠️ 실제 방문·야외석 동반 정보 <b>제보 기능 준비 중</b></div>
 
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
-<script src="app.js?v=20261217"></script>
+  <aside class="results" id="results" aria-label="검색 결과 목록">
+    <button class="results-handle" id="resultsToggle" type="button" aria-expanded="false">
+      <span class="grip" aria-hidden="true"></span>
+      <span class="handle-tx">목록 <b id="sheetCount">–</b>곳</span>
+      <span class="chev" aria-hidden="true">⌃</span>
+    </button>
+    <div class="results-body">
+      <p class="results-note" id="listNote"></p>
+      <ul id="list"></ul>
+      <footer class="brand-foot">© <b>함께살개</b> · 공공데이터 기반 · <a href="data/DATA.md" target="_blank" rel="noopener">데이터 출처</a></footer>
+    </div>
+  </aside>
+
+  <section class="detail" id="detail" aria-label="상세 정보" aria-hidden="true">
+    <button class="detail-close" id="detailClose" type="button" aria-label="상세 닫기">✕</button>
+    <div class="detail-body" id="detailBody"></div>
+  </section>
+</main>
+
+<script src="https://dapi.kakao.com/v2/maps/sdk.js?appkey=0c26ef4958156f1ac84e9f0ba6313199&libraries=clusterer&autoload=false"></script>
+<script src="app.js?v=20261217b"></script>
 </body>
 </html>

@@ -1,1 +1,131 @@
-{"updated":"2026-12-16","source":"식품의약품안전처·식품안전나라 「반려동물 동반 가능 업소 현황」(식품위생법 시행규칙, 2026-03-01 시행)","sourceUrl":"https://www.foodsafetykorea.go.kr/portal/petKorea.do","license":"공공데이터(식약처 공개 자료) — 출처 표시","note":"좌표 없음(업소명·업종·주소만). 지도 표시는 지오코딩 후 가능.","schema":["name","kind","addr"],"regions":[{"code":"seoul","name":"서울","full":"서울특별시","count":584,"bytes":66839},{"code":"busan","name":"부산","full":"부산광역시","count":172,"bytes":19468},{"code":"daegu","name":"대구","full":"대구광역시","count":123,"bytes":13076},{"code":"incheon","name":"인천","full":"인천광역시","count":187,"bytes":21749},{"code":"daejeon","name":"대전","full":"대전광역시","count":73,"bytes":7857},{"code":"ulsan","name":"울산","full":"울산광역시","count":39,"bytes":4027},{"code":"sejong","name":"세종","full":"세종특별자치시","count":10,"bytes":1118},{"code":"gyeonggi","name":"경기","full":"경기도","count":805,"bytes":93726},{"code":"gangwon","name":"강원","full":"강원도","count":218,"bytes":24457},{"code":"chungbuk","name":"충북","full":"충청북도","count":75,"bytes":7632},{"code":"chungnam","name":"충남","full":"충청남도","count":102,"bytes":10563},{"code":"jeonbuk","name":"전북","full":"전라북도","count":65,"bytes":7215},{"code":"jeonnam","name":"전남","full":"전라남도","count":127,"bytes":14598},{"code":"gyeongbuk","name":"경북","full":"경상북도","count":97,"bytes":9786},{"code":"gyeongnam","name":"경남","full":"경상남도","count":233,"bytes":24227},{"code":"jeju","name":"제주","full":"제주특별자치도","count":107,"bytes":11744}],"total":3017}
+{
+ "updated": "2026-12-17",
+ "source": "식품의약품안전처·식품안전나라 「반려동물 동반 가능 업소 현황」(식품위생법 시행규칙, 2026-03-01 시행)",
+ "sourceUrl": "https://www.foodsafetykorea.go.kr/portal/petKorea.do",
+ "license": "공공데이터(식약처 공개 자료) — 출처 표시",
+ "note": "카카오 로컬 API로 주소 지오코딩 완료(2026-12-17) — 위경도·법정동 포함. 지도 표시 가능.",
+ "schema": [
+  "name",
+  "kind",
+  "addr",
+  "lat",
+  "lng",
+  "dong",
+  "road"
+ ],
+ "regions": [
+  {
+   "code": "seoul",
+   "name": "서울",
+   "full": "서울특별시",
+   "count": 584,
+   "bytes": 108353
+  },
+  {
+   "code": "busan",
+   "name": "부산",
+   "full": "부산광역시",
+   "count": 172,
+   "bytes": 32499
+  },
+  {
+   "code": "daegu",
+   "name": "대구",
+   "full": "대구광역시",
+   "count": 123,
+   "bytes": 21672
+  },
+  {
+   "code": "incheon",
+   "name": "인천",
+   "full": "인천광역시",
+   "count": 187,
+   "bytes": 36410
+  },
+  {
+   "code": "daejeon",
+   "name": "대전",
+   "full": "대전광역시",
+   "count": 73,
+   "bytes": 12942
+  },
+  {
+   "code": "ulsan",
+   "name": "울산",
+   "full": "울산광역시",
+   "count": 39,
+   "bytes": 6734
+  },
+  {
+   "code": "sejong",
+   "name": "세종",
+   "full": "세종특별자치시",
+   "count": 10,
+   "bytes": 2005
+  },
+  {
+   "code": "gyeonggi",
+   "name": "경기",
+   "full": "경기도",
+   "count": 805,
+   "bytes": 158832
+  },
+  {
+   "code": "gangwon",
+   "name": "강원",
+   "full": "강원특별자치도",
+   "count": 218,
+   "bytes": 44927
+  },
+  {
+   "code": "chungbuk",
+   "name": "충북",
+   "full": "충청북도",
+   "count": 75,
+   "bytes": 13877
+  },
+  {
+   "code": "chungnam",
+   "name": "충남",
+   "full": "충청남도",
+   "count": 102,
+   "bytes": 19058
+  },
+  {
+   "code": "jeonbuk",
+   "name": "전북",
+   "full": "전북특별자치도",
+   "count": 65,
+   "bytes": 13281
+  },
+  {
+   "code": "jeonnam",
+   "name": "전남",
+   "full": "전남광주통합특별시",
+   "count": 127,
+   "bytes": 26525
+  },
+  {
+   "code": "gyeongbuk",
+   "name": "경북",
+   "full": "경상북도",
+   "count": 97,
+   "bytes": 17597
+  },
+  {
+   "code": "gyeongnam",
+   "name": "경남",
+   "full": "경상남도",
+   "count": 233,
+   "bytes": 43246
+  },
+  {
+   "code": "jeju",
+   "name": "제주",
+   "full": "제주특별자치도",
+   "count": 107,
+   "bytes": 22460
+  }
+ ],
+ "total": 3017
+}
