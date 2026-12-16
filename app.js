@@ -23,12 +23,9 @@ const F = { name: 0, cat: 1, detail: 2, lat: 3, lng: 4, addr: 5, sigungu: 6,
             maxSize: 13, extraFee: 14, limits: 15, updated: 16, dong: 17 };
 
 const NOTICE = {
-  culture: '방문 전 영업 여부·동반 조건 확인 필요',
-  cultureList: '2022~2025년 공공데이터라 영업 여부가 바뀌었을 수 있어요. 방문 전 꼭 확인하세요.',
-  medical: '방문 전 영업 여부·진료 시간 확인',
-  medicalList: '2022~2025년 공공데이터라 영업 여부·진료 시간이 바뀌었을 수 있어요. 방문 전 꼭 확인하세요.',
-  medicalBadge: '영업 확인',
-  food: '2026 식약처 등록',
+  culture: '방문 전 영업 및 동반 조건 확인',
+  medical: '방문 전 진료시간 확인',
+  food: '2026 식약처 동반출입 등록 업소',
   foodList: '2026년 3월 신고제 시행 뒤 식약처에 등록된 동반출입 업소예요. 신고하지 않은 업소도 동반 출입이 가능할 수 있어요.'
 };
 
@@ -341,11 +338,9 @@ function isMedical (it) {
   return it.cat === 'hp' || it.cat === 'ph' || it.cat === '동물병원' || it.cat === '동물약국';
 }
 function badgeHtml (it, small) {
-  if (it.src === 'food') return `<span class="badge ok"${small ? ' title="2026 식약처 등록 업소"' : ''}>${NOTICE.food}</span>`;
-  const b = basisText(it.updated);
-  const medical = isMedical(it);
-  const tip = (medical ? NOTICE.medical : NOTICE.culture) + (b ? ` (${b} 기준)` : '');
-  return `<span class="badge warn" title="${esc(tip)}">${medical ? NOTICE.medicalBadge : '확인 필요'}</span>`;
+  /* 목록 카드는 식약처 등록 초록 배지만 표시하고, 공공데이터 시설의 노란 배지는 붙이지 않는다 */
+  if (it.src === 'food') return `<span class="badge ok"${small ? ' title="2026 식약처 동반출입 등록 업소"' : ''}>${NOTICE.food}</span>`;
+  return '';
 }
 function tagsOf (it) {
   const t = [];
@@ -409,10 +404,10 @@ function renderNote () {
   $('listNote').innerHTML = state.cat === 'food'
     ? `<span class="badge ok">${NOTICE.food}</span> ${NOTICE.foodList}`
     : medicalCat
-      ? `<span class="badge warn">${NOTICE.medicalBadge}</span> ${NOTICE.medicalList}`
+      ? `📅 공공데이터 기준 · ${NOTICE.medical}`
       : state.cat
-        ? `<span class="badge warn">확인 필요</span> ${NOTICE.cultureList}`
-        : `<span class="badge warn">확인 필요</span> 문화시설·<span class="badge ok">${NOTICE.food}</span> 식약처 자료를 함께 보여드려요. 방문 전 확인을 권해요.`;
+        ? `📅 공공데이터 기준 · ${NOTICE.culture}`
+        : `📅 공공데이터 기준 · ${NOTICE.culture} · <span class="badge ok">${NOTICE.food}</span> 표시`;
 }
 
 /* ---------- 상세 ---------- */
@@ -460,7 +455,7 @@ function detailHtml (it) {
 
   const note = it.src === 'food'
     ? `<div class="d-note ok"><b>✅ ${NOTICE.food}</b>${NOTICE.foodList}</div>`
-    : `<div class="d-note warn"><b>⚠️ ${isMedical(it) ? NOTICE.medical : NOTICE.culture}</b>${basisText(it.updated) ? basisText(it.updated) + ' 공공데이터 기준' : '공공데이터 기준'} · 전화로 한 번 확인하고 가시면 헛걸음이 없어요.</div>`;
+    : `<div class="d-note neutral">📅 ${basisText(it.updated) || '공공데이터'} 기준 · ${isMedical(it) ? NOTICE.medical : NOTICE.culture}</div>`;
   const outing = `<div class="d-outing">
       <a href="${esc(COUPANG_CONFIG.outingUrl)}" target="_blank" rel="sponsored noopener noreferrer">
         <b>🐕 외출 전 필수템 챙기기</b>
