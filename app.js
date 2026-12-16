@@ -24,6 +24,7 @@ const CAT_ORDER = ['hp', 'ph', 'cafe', 'food', 'park', 'stay', 'tour', 'culture'
 const F = { name: 0, cat: 1, detail: 2, lat: 3, lng: 4, addr: 5, sigungu: 6,
             tel: 7, hours: 8, closed: 9, parking: 10, indoor: 11, outdoor: 12,
             maxSize: 13, extraFee: 14, limits: 15, updated: 16, dong: 17 };
+const DATA_VER = '20261217n';
 const P = { name: 0, kind: 1, lat: 2, lng: 3, addr: 4, sigungu: 5, dong: 6,
             area: 7, fac: 8, tel: 9, hours: 10, fee: 11, note: 12, updated: 13, src: 14 };
 
@@ -245,10 +246,10 @@ function fitCurrent () {
 
 /* ---------- 데이터 ---------- */
 async function loadIndex () {
-  state.index = await fetch('data/index.json').then(r => r.json());
-  try { state.foodIndex = await fetch('data/food/index.json').then(r => r.json()); }
+  state.index = await fetch(`data/index.json?v=${DATA_VER}`).then(r => r.json());
+  try { state.foodIndex = await fetch(`data/food/index.json?v=${DATA_VER}`).then(r => r.json()); }
   catch (e) { state.foodIndex = null; }
-  try { state.parkIndex = await fetch('data/park/index.json').then(r => r.json()); }
+  try { state.parkIndex = await fetch(`data/park/index.json?v=${DATA_VER}`).then(r => r.json()); }
   catch (e) { state.parkIndex = null; }
 
   const foodBy = new Map();
@@ -294,9 +295,9 @@ async function loadIndex () {
 async function itemsForRegion (code) {
   if (state.itemCache.has(code)) return state.itemCache.get(code);
   const [cul, food, park] = await Promise.all([
-    fetch(`data/${code}.json`).then(r => r.json()).catch(() => []),
-    fetch(`data/food/${code}.json`).then(r => r.json()).catch(() => []),
-    fetch(`data/park/${code}.json`).then(r => r.json()).catch(() => [])
+    fetch(`data/${code}.json?v=${DATA_VER}`).then(r => r.json()).catch(() => []),
+    fetch(`data/food/${code}.json?v=${DATA_VER}`).then(r => r.json()).catch(() => []),
+    fetch(`data/park/${code}.json?v=${DATA_VER}`).then(r => r.json()).catch(() => [])
   ]);
   const items = cul.map(r => cultureItem(r, code))
     .concat(food.map(r => foodItem(r, code)))
