@@ -408,7 +408,7 @@ function cardHtml (it, i) {
     : it.cat === 'park'
       ? `${dl}${it.dong ? esc(it.dong) + ' · ' : ''}${esc(it.detail || '공원')}`
       : `${dl}${esc(it.detail || c.name)}`;
-  const meta = it.hours || it.closed
+  const meta = it.cat !== 'park' && (it.hours || it.closed)
     ? `<div class="card-meta"><span class="k">🕒</span> ${esc(it.hours || '')}${it.closed ? `${it.hours ? ' · ' : ''}휴무 ${esc(it.closed)}` : ''}</div>`
     : '';
   const tags = tagsOf(it);
