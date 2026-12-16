@@ -28,15 +28,20 @@
 <p class="soon">🛠️ 실제 방문·야외석 동반 가능 정보 <b>제보 기능 준비 중</b></p>
 
 <div class="controls">
-  <div class="row">
+  <div class="row regions">
     <select id="region" aria-label="시도 선택">
       <option value="">전국</option>
     </select>
+    <select id="sigungu" aria-label="시·군·구 선택" disabled>
+      <option value="">전체 시/군/구</option>
+    </select>
+  </div>
+  <div class="row acts">
     <button id="locate" class="btn">📍 내 위치</button>
     <button id="foodBtn" class="btn food">🍽️ 식당·카페</button>
   </div>
   <div class="row search">
-    <input id="q" type="search" placeholder="이름으로 찾기 (예: 24시, 애견카페)" aria-label="이름 검색">
+    <input id="q" type="search" placeholder="이름·동네 검색 (예: 부천, 중동, 24시, 애견카페)" aria-label="이름·동네 검색">
   </div>
   <div class="chips" id="cats" role="group" aria-label="카테고리">
     <button class="chip on" data-cat="">전체</button>

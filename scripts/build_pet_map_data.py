@@ -16,8 +16,8 @@
 """
 import csv, json, os, hashlib, collections, datetime
 
-SRC = "culture_pet_raw_20250324.csv"
-OUT = "dist/data"
+SRC = os.environ.get("SRC", "culture_pet_raw_20250324.csv")
+OUT = os.environ.get("OUT", "dist/data")
 
 SIDO_CODE = {
     "서울특별시": "seoul", "부산광역시": "busan", "대구광역시": "daegu",
@@ -112,6 +112,7 @@ def main():
             s(r["애견 동반 추가 요금"])[:20],     # 14 추가요금
             s(r["반려동물 제한사항"])[:60],       # 15 제한사항
             (v[2:4] + v[5:7]) if len(v) >= 7 else "",  # 16 최종작성일 YYMM
+            s(r["법정읍면동명칭"])[:20],           # 17 법정동(동네 검색용, 예: 중동)
         ]
         by_sido[sido].append(item)
 
@@ -121,7 +122,7 @@ def main():
              "license": "이용허락범위 제한 없음 (공공데이터포털)",
              "schema": ["name", "cat", "detail", "lat", "lng", "addr", "sigungu", "tel",
                         "hours", "closed", "parking", "indoor", "outdoor", "maxSize",
-                        "extraFee", "limits", "updated"],
+                        "extraFee", "limits", "updated", "dong"],
              "categories": [{"key": k, "name": CAT_NAME[k]} for k in CAT_ORDER],
              "regions": []}
     total = 0

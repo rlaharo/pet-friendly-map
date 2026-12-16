@@ -1,6 +1,6 @@
 /* 댕댕맵 프로토타입 — 데이터: data/index.json + data/<시도>.json
    행 형식(배열): [name, cat, detail, lat, lng, addr, sigungu, tel, hours, closed,
-                  parking, indoor, outdoor, maxSize, extraFee, limits, updated] */
+                  parking, indoor, outdoor, maxSize, extraFee, limits, updated, dong] */
 const CATS = {
   hp:      { name: '동물병원', color: '#e5484d' },
   ph:      { name: '동물약국', color: '#0d9488' },
@@ -12,7 +12,7 @@ const CATS = {
 };
 const F = { name: 0, cat: 1, detail: 2, lat: 3, lng: 4, addr: 5, sigungu: 6,
             tel: 7, hours: 8, closed: 9, parking: 10, indoor: 11, outdoor: 12,
-            maxSize: 13, extraFee: 14, limits: 15, updated: 16 };
+            maxSize: 13, extraFee: 14, limits: 15, updated: 16, dong: 17 };
 
 /* 출처·기준 안내 — 문화시설 데이터(2022~2025)는 영업 여부가 없어 '확인 필요',
    식약처 등록 음식점(2026)은 '등록' 배지로 구분한다. */
@@ -34,6 +34,8 @@ const state = {
   index: null,
   cache: new Map(),      // code -> rows
   region: '',            // '' = 전국
+  sigungu: '',           // '' = 전체 시/군/구
+  sgKey: null,           // 시/군/구 목록을 다시 만들 기준(모드|시도)
   cat: '',
   q: '',
   origin: null,          // {lat,lng}
@@ -123,11 +125,74 @@ async function loadRows () {
   return all;
 }
 
+/* ---------- 시/군/구 ---------- */
+const PROVINCE = /^(서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주)$/;
+
+/* 주소에서 시/군/구 한 단계만 뽑는다.
+   '경기도 부천시 원미구 …' -> '부천시', '서울특별시 강남구 …' -> '강남구', 세종·동만 있는 주소 -> '' */
+function sigunguOf (addr) {
+  const t = String(addr || '').trim().split(/\s+/);
+  let i = 0;
+  if (t[0] && /(특별시|광역시|특별자치시|특별자치도|도)$/.test(t[0])) i = 1;
+  if (PROVINCE.test(t[0] || '')) i = 1;          // '경기 부천시' 같은 축약 주소
+  let tok = t[i] || '';
+  if (PROVINCE.test(tok)) { i += 1; tok = t[i] || ''; }
+  if (!/^[가-힣]+$/.test(tok) || !/(시|군|구)$/.test(tok)) return '';
+  if (/(특별시|광역시|특별자치시|특별자치도)$/.test(tok)) return '';   // 세종특별자치시 같은 도명
+  return tok;
+}
+
+/* 행의 시/군/구를 한 번만 계산해 행에 담아 둔다(필터·검색 때 재계산 방지) */
+function sgOfRow (row) {
+  if (row._sg === undefined) row._sg = sigunguOf(row[F.addr]);
+  return row._sg;
+}
+
+/* 현재 보고 있는 데이터에서 시/군/구별 건수를 세고 드롭다운을 채운다. */
+function syncSigungu (rows, mode) {
+  const key = `${mode}|${state.region}`;
+  if (state.sgKey === key) return;
+  state.sgKey = key;
+  const sel = $('sigungu');
+  if (!sel) return;
+
+  const counts = new Map();
+  if (state.region) {
+    rows.forEach(r => {
+      const k = mode === 'food' ? sigunguOf(r[2]) : sgOfRow(r);
+      if (k) counts.set(k, (counts.get(k) || 0) + 1);
+    });
+  }
+  const names = [...counts.keys()].sort((a, b) => a.localeCompare(b, 'ko'));
+  let total = 0;
+  counts.forEach(v => { total += v; });
+
+  sel.innerHTML = '';
+  const all = document.createElement('option');
+  all.value = '';
+  all.textContent = names.length ? `전체 시/군/구 (${total.toLocaleString()})` : '전체 시/군/구';
+  sel.appendChild(all);
+  names.forEach(n => {
+    const o = document.createElement('option');
+    o.value = n;
+    o.textContent = `${n} (${counts.get(n).toLocaleString()})`;
+    sel.appendChild(o);
+  });
+
+  if (state.sigungu && !counts.has(state.sigungu)) state.sigungu = '';
+  sel.value = state.sigungu;
+  sel.disabled = names.length === 0;   // 전국 · 시/군/구 구분이 없는 지역(세종)
+  sel.title = sel.disabled
+    ? (state.region ? '이 지역은 시/군/구 구분이 없어요' : '시도를 먼저 고르면 시/군/구를 고를 수 있어요')
+    : '';
+}
+
 /* ---------- 필터 & 렌더 ---------- */
 function matches (row) {
+  if (state.sigungu && sgOfRow(row) !== state.sigungu) return false;
   if (state.cat && row[F.cat] !== state.cat) return false;
   if (state.q) {
-    const t = (row[F.name] + row[F.addr]).replace(/\s/g, '').toLowerCase();
+    const t = (row[F.name] + row[F.addr] + (row[F.dong] || '')).replace(/\s/g, '').toLowerCase();
     if (!t.includes(state.q)) return false;
   }
   return true;
@@ -155,7 +220,7 @@ function popupHtml (row) {
   const nClean = String(c.name || '').replace(/\s/g, '');
   const catLabel = !detail ? c.name
     : (nClean.includes(dClean) || dClean.includes(nClean) ? c.name : `${detail} · ${c.name}`);
-  if (addr) bits.push(`<li>📍 ${esc(addr)}</li>`);
+  if (addr) bits.push(`<li>📍 ${esc(addr)}${row[F.dong] && !addr.includes(row[F.dong]) ? ` <span class="muted">${esc(row[F.dong])}</span>` : ''}</li>`);
   if (tel) bits.push(`<li>☎️ <a href="tel:${esc(tel.replace(/[^0-9+]/g, ''))}">${esc(tel)}</a></li>`);
   const basis = basisText(updated);
   const notice = `<div class="notice warn">
@@ -191,6 +256,7 @@ function esc (v) {
 }
 
 function render (rows) {
+  syncSigungu(rows, 'map');
   const list = rows.filter(matches);
   if (state.origin) {
     list.forEach(r => { r._d = haversine(state.origin.lat, state.origin.lng, r[F.lat], r[F.lng]); });
@@ -212,20 +278,25 @@ function render (rows) {
   });
   clusters.addLayers(layers);
 
-  $('shown').textContent = `${list.length.toLocaleString()}곳 표시`;
+  $('shown').textContent = `${state.sigungu ? state.sigungu + ' · ' : ''}${list.length.toLocaleString()}곳 표시`;
   $('sheetCount').textContent = list.length.toLocaleString();
   setSheetNote('map');
   renderList(list);
 
-  if (state.origin) {
-    map.setView([state.origin.lat, state.origin.lng], 13);
-  } else if (state.fitPending) {
+  if (state.fitPending) {
     state.fitPending = false;
     fitRegion();
+  } else if (state.origin) {
+    map.setView([state.origin.lat, state.origin.lng], 13);
   }
 }
 
 function fitRegion () {
+  /* 시/군/구를 고른 경우 그 항목들의 실제 좌표 범위로 줌인 */
+  if (state.sigungu && state.visible.length) {
+    map.fitBounds(state.visible.map(r => [r[F.lat], r[F.lng]]), { padding: [24, 24], maxZoom: 14 });
+    return;
+  }
   if (state.region) {
     const r = state.index.regions.find(x => x.code === state.region);
     if (r) map.fitBounds([[r.bbox[0], r.bbox[1]], [r.bbox[2], r.bbox[3]]], { padding: [24, 24] });
@@ -262,6 +333,7 @@ function setSheetNote (mode) {
 function renderFood () {
   const q = state.q;
   const list = (state.foodVisible || []).filter(f => {
+    if (state.sigungu && sigunguOf(f[2]) !== state.sigungu) return false;
     if (!q) return true;
     return (f[0] + f[2]).replace(/\s/g, '').toLowerCase().includes(q);
   });
@@ -277,7 +349,7 @@ function renderFood () {
       <a href="${kakao}" target="_blank" rel="noopener">카카오</a></span>
     </li>`;
   }).join('') + (list.length > max ? `<li class="more">${max}곳까지만 표시합니다. 검색으로 좁혀 보세요.</li>` : '');
-  $('shown').textContent = `동반출입 식당·카페 ${list.length.toLocaleString()}곳 · 좌표 준비 중`;
+  $('shown').textContent = `동반출입 식당·카페 ${state.sigungu ? state.sigungu + ' ' : ''}${list.length.toLocaleString()}곳 · 좌표 준비 중`;
   $('sheetCount').textContent = list.length.toLocaleString();
   setSheetNote('food');
   $('sheet').classList.add('open');
@@ -307,6 +379,7 @@ async function setMode (mode) {
     all.push(...state.food[code]);
   }
   state.foodVisible = all;
+  syncSigungu(all, 'food');
   $('status').textContent = '';
   renderFood();
 }
@@ -323,9 +396,17 @@ function refresh () {
 
 $('region').addEventListener('change', e => {
   state.region = e.target.value;
+  state.sigungu = '';
   state.origin = null;
   state.fitPending = true;
   if (state.mode === 'food') { setMode('food'); return; }
+  refresh();
+});
+
+$('sigungu').addEventListener('change', e => {
+  state.sigungu = e.target.value;
+  state.fitPending = true;
+  if (state.mode === 'food') { renderFood(); return; }
   refresh();
 });
 
@@ -357,6 +438,9 @@ $('locate').addEventListener('click', () => {
       lng >= r.bbox[1] - 0.05 && lng <= r.bbox[3] + 0.05);
     const codes = near.length ? near.map(r => r.code) : [state.region || 'seoul'];
     state.region = codes[0];
+    state.sigungu = '';
+    state.fitPending = false;
+    if ($('sigungu')) $('sigungu').value = '';
     $('region').value = codes[0];
     const all = [];
     for (const code of codes) all.push(...await rowsOf(code));

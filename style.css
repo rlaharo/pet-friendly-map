@@ -75,6 +75,8 @@ select, input[type=search] {
   color: var(--ink);
 }
 select:focus, input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+select:disabled { color: var(--muted); background: #f8fafc; }
+.row.acts .btn { flex: 1; }
 .btn {
   padding: 9px 12px;
   font-size: 14px;
