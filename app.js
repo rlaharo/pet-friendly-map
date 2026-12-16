@@ -174,16 +174,32 @@ function mapPadding () {
   if (!isDesktop()) return [30, 24, 90, 24];
   return [34, 420, 40, 380];
 }
+function trimmedBounds (list, trim) {
+  const bs = new kakao.maps.LatLngBounds();
+  if (list.length < 40) {
+    list.forEach(it => bs.extend(new kakao.maps.LatLng(it.lat, it.lng)));
+    return bs;
+  }
+  const lats = list.map(it => it.lat).sort((a, b) => a - b);
+  const lngs = list.map(it => it.lng).sort((a, b) => a - b);
+  const k = Math.floor(list.length * trim);
+  bs.extend(new kakao.maps.LatLng(lats[k], lngs[k]));
+  bs.extend(new kakao.maps.LatLng(lats[list.length - 1 - k], lngs[list.length - 1 - k]));
+  return bs;
+}
 function fitCurrent () {
   if (!map) return;
   const pad = mapPadding();
-  let b = null;
   if (state.sigungu && state.visible.length) {
-    const bs = new kakao.maps.LatLngBounds();
-    state.visible.forEach(it => bs.extend(new kakao.maps.LatLng(it.lat, it.lng)));
-    map.setBounds(bs, pad[0], pad[1], pad[2], pad[3]);
+    map.setBounds(trimmedBounds(state.visible, 0.002), pad[0], pad[1], pad[2], pad[3]);
     return;
   }
+  if (!state.region && state.visible.length > 100) {
+    /* 전국: 독도·울릉 같은 극단 좌표 0.2%를 빼고 맞춤(핀은 그대로 다 그림) */
+    map.setBounds(trimmedBounds(state.visible, 0.002), pad[0], pad[1], pad[2], pad[3]);
+    return;
+  }
+  let b = null;
   if (state.region) {
     const r = state.index.regions.find(x => x.code === state.region);
     if (r && r.bbox) {
@@ -392,8 +408,12 @@ function detailHtml (it) {
   const l = linksOf(it);
   const catLabel = it.src === 'food'
     ? `${esc(it.kind || '음식점')} · ${esc(c.name)}`
-    : esc(it.detail && !String(it.detail).replace(/\s/g, '').includes(String(c.name).replace(/\s/g, ''))
-        ? `${it.detail} · ${c.name}` : c.name);
+    : (() => {
+        const d = String(it.detail || '').replace(/\s/g, '');
+        const n = String(c.name).replace(/\s/g, '');
+        if (!d || n.includes(d) || d.includes(n)) return esc(c.name);
+        return `${esc(it.detail)} · ${esc(c.name)}`;
+      })();
 
   const rows = [];
   if (it.addr) {
