@@ -32,7 +32,7 @@ const NOTICE = {
 /* 쿠팡 파트너스 설정 — 외출 용품 전용 단축 링크가 생기면 outingUrl만 교체 */
 const COUPANG_CONFIG = {
   partnerTag: 'AF5329276',
-  outingUrl: 'https://link.coupang.com/a/jwWVZsCV0m'
+  outingUrl: 'https://link.coupang.com/a/jxg0OCRk7M'
 };
 const KOREA_BOUNDS = { minLat: 33.05, minLng: 124.5, maxLat: 38.65, maxLng: 131.1 };
 
