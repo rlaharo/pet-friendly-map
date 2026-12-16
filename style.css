@@ -188,11 +188,13 @@ a { color: inherit; }
   box-shadow: var(--shadow);
   z-index: 10;
   overflow: hidden;
+  overflow: clip;
 }
 .results-handle { display: none; }
 .results-body { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; }
 .results-note {
   margin: 0; padding: 11px 14px 9px;
+  position: sticky; top: 0; z-index: 2;
   font-size: 11.5px; line-height: 1.5; color: var(--muted);
   background: #fbfdff; border-bottom: 1px solid var(--line-2);
 }
