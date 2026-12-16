@@ -1,9 +1,11 @@
-/* 함께가개 — 전국 반려견 동반 지도 (카카오맵 SDK)
-   데이터: data/index.json + data/<시도>.json (문화시설 21,130)
+/* 함께가개 — 전국 반려견 동반·산책 지도 (카카오맵 SDK)
+   데이터: data/index.json + data/<시도>.json (문화시설·공원 21,120)
            data/food/index.json + data/food/<시도>.json (식약처 동반출입 3,017, 좌표 포함)
+           data/park/index.json + data/park/<시도>.json (산책·공원 6,242 — 지연 로딩)
    문화시설 행: [name, cat, detail, lat, lng, addr, sigungu, tel, hours, closed,
                  parking, indoor, outdoor, maxSize, extraFee, limits, updated, dong]
-   식약처 행:   [name, kind, addr, lat, lng, dong, road] */
+   식약처 행:   [name, kind, addr, lat, lng, dong, road]
+   공원 행:     [name, kind, lat, lng, addr, sigungu, dong, area, fac, tel, hours, fee, note, updated, src] */
 'use strict';
 
 const CATS = {
@@ -12,19 +14,23 @@ const CATS = {
   cafe:    { name: '카페·식당',  color: '#d97706' },
   food:    { name: '동반식당',   color: '#16a34a' },
   stay:    { name: '숙박',       color: '#7c3aed' },
+  park:    { name: '산책·공원',  color: '#15803d' },
   tour:    { name: '여행지',     color: '#2563eb' },
   culture: { name: '문화시설',   color: '#db2777' },
   shop:    { name: '용품·미용',  color: '#6b7280' }
 };
-const CAT_ORDER = ['hp', 'ph', 'cafe', 'food', 'stay', 'tour', 'culture', 'shop'];
+const CAT_ORDER = ['hp', 'ph', 'cafe', 'food', 'park', 'stay', 'tour', 'culture', 'shop'];
 
 const F = { name: 0, cat: 1, detail: 2, lat: 3, lng: 4, addr: 5, sigungu: 6,
             tel: 7, hours: 8, closed: 9, parking: 10, indoor: 11, outdoor: 12,
             maxSize: 13, extraFee: 14, limits: 15, updated: 16, dong: 17 };
+const P = { name: 0, kind: 1, lat: 2, lng: 3, addr: 4, sigungu: 5, dong: 6,
+            area: 7, fac: 8, tel: 9, hours: 10, fee: 11, note: 12, updated: 13, src: 14 };
 
 const NOTICE = {
   culture: '방문 전 영업 및 동반 조건 확인',
   medical: '방문 전 진료시간 확인',
+  park: '목줄·배변봉투 지참 및 공원별 출입 수칙 확인',
   food: '2026 식약처 동반출입 등록 업소',
   foodList: '2026년 3월 신고제 시행 뒤 식약처에 등록된 동반출입 업소예요. 신고하지 않은 업소도 동반 출입이 가능할 수 있어요.'
 };
@@ -38,7 +44,7 @@ const KOREA_BOUNDS = { minLat: 33.05, minLng: 124.5, maxLat: 38.65, maxLng: 131.
 
 const $ = id => document.getElementById(id);
 const state = {
-  index: null, foodIndex: null,
+  index: null, foodIndex: null, parkIndex: null,
   itemCache: new Map(), allItems: null,
   region: '', sigungu: '', sgKey: null, cat: '', q: '',
   origin: null, fitPending: true,
@@ -100,6 +106,21 @@ function cultureItem (r, code) {
   o._q = (o.name + o.addr + o.dong).replace(/\s/g, '').toLowerCase();
   return o;
 }
+function parkItem (r, code) {
+  const fac = r[P.fac] || '';
+  const o = {
+    name: r[P.name], cat: 'park', detail: r[P.kind] || '',
+    lat: r[P.lat], lng: r[P.lng], addr: r[P.addr] || '',
+    sigungu: r[P.sigungu] || '', dong: r[P.dong] || '', road: '', kind: r[P.kind] || '',
+    tel: r[P.tel] || '', hours: r[P.hours] || '', closed: '',
+    parking: fac.includes('주차') ? 'Y' : '', indoor: '', outdoor: 'Y',
+    maxSize: '', extraFee: r[P.fee] || '', limits: r[P.note] || '',
+    area: r[P.area] || '', fac, updated: r[P.updated] || '',
+    src: r[P.src] || 'park', region: code
+  };
+  o._q = (o.name + o.addr + o.dong).replace(/\s/g, '').toLowerCase();
+  return o;
+}
 function foodItem (r, code) {
   const o = {
     name: r[0], kind: r[1] || '', addr: r[2] || '', lat: r[3], lng: r[4],
@@ -113,7 +134,7 @@ function foodItem (r, code) {
 }
 function itemIcon (item) {
   if (item.src === 'food') return '🍽️';
-  return { hp: '🏥', ph: '💊', cafe: '☕', stay: '🏡', tour: '🌳', culture: '🎨', shop: '🧴' }[item.cat] || '🐾';
+  return { hp: '🏥', ph: '💊', cafe: '☕', park: '🌳', stay: '🏡', tour: '🧭', culture: '🎨', shop: '🧴' }[item.cat] || '🐾';
 }
 
 /* ---------- 지도 ---------- */
@@ -227,6 +248,8 @@ async function loadIndex () {
   state.index = await fetch('data/index.json').then(r => r.json());
   try { state.foodIndex = await fetch('data/food/index.json').then(r => r.json()); }
   catch (e) { state.foodIndex = null; }
+  try { state.parkIndex = await fetch('data/park/index.json').then(r => r.json()); }
+  catch (e) { state.parkIndex = null; }
 
   const foodBy = new Map();
   let foodTotal = 0;
@@ -234,12 +257,19 @@ async function loadIndex () {
     state.foodIndex.regions.forEach(r => { foodBy.set(r.code, r.count); foodTotal += r.count; });
     if (!foodTotal && state.foodIndex.total) foodTotal = state.foodIndex.total;
   }
-  const total = state.index.total + foodTotal;
+  const parkBy = new Map();
+  let parkTotal = 0;
+  if (state.parkIndex) {
+    state.parkIndex.regions.forEach(r => { parkBy.set(r.code, r.count); parkTotal += r.count; });
+    if (!parkTotal && state.parkIndex.total) parkTotal = state.parkIndex.total;
+  }
+  const total = state.index.total + foodTotal + parkTotal;
   $('totalCount').textContent = total.toLocaleString();
 
   const sel = $('region');
-  const regs = state.index.regions.slice().map(r => ({ ...r, total: r.count + (foodBy.get(r.code) || 0) }))
-    .sort((a, b) => b.total - a.total);
+  const regs = state.index.regions.slice().map(r => ({
+    ...r, total: r.count + (foodBy.get(r.code) || 0) + (parkBy.get(r.code) || 0)
+  })).sort((a, b) => b.total - a.total);
   regs.forEach(r => {
     const o = document.createElement('option');
     o.value = r.code;
@@ -249,11 +279,12 @@ async function loadIndex () {
 
   const box = $('cats');
   CAT_ORDER.forEach(key => {
-    if (key !== 'food' && !state.index.regions.some(r => r.cats && r.cats[key])) return;
+    if (key !== 'food' && key !== 'park' && !state.index.regions.some(r => r.cats && r.cats[key])) return;
     if (key === 'food' && !state.foodIndex) return;
+    if (key === 'park' && !state.parkIndex && !state.index.regions.some(r => r.cats && r.cats.park)) return;
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = 'chip' + (key === 'food' ? ' food' : '');
+    b.className = 'chip' + (key === 'food' ? ' food' : '') + (key === 'park' ? ' parkchip' : '');
     b.dataset.cat = key;
     b.innerHTML = `${itemIcon({ cat: key, src: key === 'food' ? 'food' : 'culture' })} ${esc(CATS[key].name)}`;
     box.appendChild(b);
@@ -262,11 +293,14 @@ async function loadIndex () {
 
 async function itemsForRegion (code) {
   if (state.itemCache.has(code)) return state.itemCache.get(code);
-  const [cul, food] = await Promise.all([
+  const [cul, food, park] = await Promise.all([
     fetch(`data/${code}.json`).then(r => r.json()).catch(() => []),
-    fetch(`data/food/${code}.json`).then(r => r.json()).catch(() => [])
+    fetch(`data/food/${code}.json`).then(r => r.json()).catch(() => []),
+    fetch(`data/park/${code}.json`).then(r => r.json()).catch(() => [])
   ]);
-  const items = cul.map(r => cultureItem(r, code)).concat(food.map(r => foodItem(r, code)));
+  const items = cul.map(r => cultureItem(r, code))
+    .concat(food.map(r => foodItem(r, code)))
+    .concat(park.map(r => parkItem(r, code)));
   state.itemCache.set(code, items);
   return items;
 }
@@ -340,10 +374,17 @@ function isMedical (it) {
 function badgeHtml (it, small) {
   /* 목록 카드는 식약처 등록 초록 배지만 표시하고, 공공데이터 시설의 노란 배지는 붙이지 않는다 */
   if (it.src === 'food') return `<span class="badge ok"${small ? ' title="2026 식약처 동반출입 등록 업소"' : ''}>${NOTICE.food}</span>`;
+  if (it.src === 'pet') return `<span class="badge park"${small ? ' title="지자체 공공데이터에 등록된 반려견 놀이터"' : ''}>🐕 반려견 놀이터</span>`;
   return '';
 }
 function tagsOf (it) {
   const t = [];
+  if (it.src === 'park') {
+    if (it.area) t.push([`📐 ${it.area}`, 'size']);
+    if (it.fac) t.push([it.fac.split('·').slice(0, 3).join('·'), '']);
+    if (it.extraFee && it.extraFee !== '무료') t.push([`💰 ${it.extraFee}`, 'fee']);
+    return t.map(([s, c]) => `<span class="${c}">${esc(s)}</span>`).join('');
+  }
   if (it.parking) t.push(['🅿️ 주차', '']);
   if (it.indoor) t.push(['실내', '']);
   if (it.outdoor) t.push(['실외', '']);
@@ -363,7 +404,9 @@ function cardHtml (it, i) {
   const dl = it._d != null ? `${distText(it._d)} · ` : '';
   const sub = it.src === 'food'
     ? `${dl}${esc(it.kind || '음식점')}${it.dong ? ' · ' + esc(it.dong) : ''}`
-    : `${dl}${esc(it.detail || c.name)}`;
+    : it.src === 'park'
+      ? `${dl}${it.dong ? esc(it.dong) + ' · ' : ''}${esc(it.detail || '공원')}`
+      : `${dl}${esc(it.detail || c.name)}`;
   const meta = it.hours || it.closed
     ? `<div class="card-meta"><span class="k">🕒</span> ${esc(it.hours || '')}${it.closed ? `${it.hours ? ' · ' : ''}휴무 ${esc(it.closed)}` : ''}</div>`
     : '';
@@ -403,11 +446,16 @@ function renderNote () {
   const medicalCat = state.cat === 'hp' || state.cat === 'ph';
   $('listNote').innerHTML = state.cat === 'food'
     ? `<span class="badge ok">${NOTICE.food}</span> ${NOTICE.foodList}`
-    : medicalCat
-      ? `📅 공공데이터 기준 · ${NOTICE.medical}`
-      : state.cat
-        ? `📅 공공데이터 기준 · ${NOTICE.culture}`
-        : `📅 공공데이터 기준 · ${NOTICE.culture} · <span class="badge ok">${NOTICE.food}</span> 표시`;
+    : state.cat === 'park'
+      ? `📅 ${parkBasis()} 공공데이터 기준 · ${NOTICE.park}`
+      : medicalCat
+        ? `📅 공공데이터 기준 · ${NOTICE.medical}`
+        : state.cat
+          ? `📅 공공데이터 기준 · ${NOTICE.culture}`
+          : `📅 공공데이터 기준 · ${NOTICE.culture} · <span class="badge ok">${NOTICE.food}</span> 표시`;
+}
+function parkBasis () {
+  return (state.parkIndex && state.parkIndex.basis) || '공공데이터';
 }
 
 /* ---------- 상세 ---------- */
@@ -420,12 +468,14 @@ function detailHtml (it) {
   const l = linksOf(it);
   const catLabel = it.src === 'food'
     ? `${esc(it.kind || '음식점')} · ${esc(c.name)}`
-    : (() => {
-        const d = String(it.detail || '').replace(/\s/g, '');
-        const n = String(c.name).replace(/\s/g, '');
-        if (!d || n.includes(d) || d.includes(n)) return esc(c.name);
-        return `${esc(it.detail)} · ${esc(c.name)}`;
-      })();
+    : it.src === 'park'
+      ? `${esc(it.detail || '공원')} · ${esc(c.name)}`
+      : (() => {
+          const d = String(it.detail || '').replace(/\s/g, '');
+          const n = String(c.name).replace(/\s/g, '');
+          if (!d || n.includes(d) || d.includes(n)) return esc(c.name);
+          return `${esc(it.detail)} · ${esc(c.name)}`;
+        })();
 
   const rows = [];
   if (it.addr) {
@@ -434,28 +484,41 @@ function detailHtml (it) {
   if (it.tel) {
     rows.push(rowHtml('☎️ 전화', `<a href="tel:${esc(cleanTel(it.tel))}">${esc(it.tel)}</a>`));
   }
-  if (it.hours || it.closed) {
+  if (it.src !== 'park' && (it.hours || it.closed)) {
     rows.push(rowHtml('🕒 영업시간', `${esc(it.hours || '-')}${it.closed ? `<span class="sub">휴무 ${esc(it.closed)}</span>` : ''}`));
   } else if (it.src === 'culture' && it.closed) {
     rows.push(rowHtml('🕒 휴무', esc(it.closed)));
   }
   if (it.parking) rows.push(rowHtml('🅿️ 주차', '가능'));
-  if (it.indoor || it.outdoor) {
+  if (it.src === 'park') {
+    if (it.detail) rows.push(rowHtml('🌳 공원구분', esc(it.detail)));
+    if (it.area) rows.push(rowHtml('📐 면적', esc(it.area)));
+    if (it.fac) rows.push(rowHtml('🏃 보유시설', esc(it.fac.split('·').join(' · '))));
+    if (it.hours) rows.push(rowHtml('🕒 운영시간', esc(it.hours)));
+    if (it.extraFee) rows.push(rowHtml('💰 이용요금', esc(it.extraFee)));
+    if (it.limits && it.limits.replace(/\s/g, '') !== '제한사항없음') {
+      rows.push(rowHtml('📝 안내', esc(it.limits)));
+    }
+  } else if (it.indoor || it.outdoor) {
     const v = [];
     if (it.indoor) v.push('실내 가능');
     if (it.outdoor) v.push('실외 가능');
     rows.push(rowHtml('🏠 동반 장소', v.join(' · ')));
   }
-  if (it.maxSize) rows.push(rowHtml('🐕 입장 크기', esc(it.maxSize)));
-  if (it.extraFee) rows.push(rowHtml('💰 추가 요금', esc(it.extraFee)));
-  if (it.limits && it.limits.replace(/\s/g, '') !== '제한사항없음') {
-    rows.push(rowHtml('⚠️ 제한사항', esc(it.limits)));
+  if (it.src !== 'park') {
+    if (it.maxSize) rows.push(rowHtml('🐕 입장 크기', esc(it.maxSize)));
+    if (it.extraFee) rows.push(rowHtml('💰 추가 요금', esc(it.extraFee)));
+    if (it.limits && it.limits.replace(/\s/g, '') !== '제한사항없음') {
+      rows.push(rowHtml('⚠️ 제한사항', esc(it.limits)));
+    }
   }
   if (it.src === 'food') rows.push(rowHtml('📅 기준일', '2026년 식약처 동반출입 업소 등록 명단'));
 
   const note = it.src === 'food'
     ? `<div class="d-note ok"><b>✅ ${NOTICE.food}</b>${NOTICE.foodList}</div>`
-    : `<div class="d-note neutral">📅 ${basisText(it.updated) || '공공데이터'} 기준 · ${isMedical(it) ? NOTICE.medical : NOTICE.culture}</div>`;
+    : it.src === 'park'
+      ? `<div class="d-note neutral">📅 ${parkBasis()} 공공데이터 기준 · ${NOTICE.park}</div>`
+      : `<div class="d-note neutral">📅 ${basisText(it.updated) || '공공데이터'} 기준 · ${isMedical(it) ? NOTICE.medical : NOTICE.culture}</div>`;
   const outing = `<div class="d-outing">
       <a href="${esc(COUPANG_CONFIG.outingUrl)}" target="_blank" rel="sponsored noopener noreferrer">
         <b>🐕 외출 전 필수템 챙기기</b>
