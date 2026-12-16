@@ -429,8 +429,10 @@ function detailHtml (it) {
   }
   if (it.parking) rows.push(rowHtml('🅿️ 주차', '가능'));
   if (it.indoor || it.outdoor) {
-    const v = [it.indoor ? '실내 가능' : '실내 불가', it.outdoor ? '실외 가능' : '실외 불가'].join(' · ');
-    rows.push(rowHtml('🏠 동반 장소', v));
+    const v = [];
+    if (it.indoor) v.push('실내 가능');
+    if (it.outdoor) v.push('실외 가능');
+    rows.push(rowHtml('🏠 동반 장소', v.join(' · ')));
   }
   if (it.maxSize) rows.push(rowHtml('🐕 입장 크기', esc(it.maxSize)));
   if (it.extraFee) rows.push(rowHtml('💰 추가 요금', esc(it.extraFee)));
