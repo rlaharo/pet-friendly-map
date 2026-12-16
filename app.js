@@ -379,7 +379,7 @@ function badgeHtml (it, small) {
 }
 function tagsOf (it) {
   const t = [];
-  if (it.src === 'park') {
+  if (it.cat === 'park') {
     if (it.area) t.push([`📐 ${it.area}`, 'size']);
     if (it.fac) t.push([it.fac.split('·').slice(0, 3).join('·'), '']);
     if (it.extraFee && it.extraFee !== '무료') t.push([`💰 ${it.extraFee}`, 'fee']);
@@ -404,7 +404,7 @@ function cardHtml (it, i) {
   const dl = it._d != null ? `${distText(it._d)} · ` : '';
   const sub = it.src === 'food'
     ? `${dl}${esc(it.kind || '음식점')}${it.dong ? ' · ' + esc(it.dong) : ''}`
-    : it.src === 'park'
+    : it.cat === 'park'
       ? `${dl}${it.dong ? esc(it.dong) + ' · ' : ''}${esc(it.detail || '공원')}`
       : `${dl}${esc(it.detail || c.name)}`;
   const meta = it.hours || it.closed
@@ -468,7 +468,7 @@ function detailHtml (it) {
   const l = linksOf(it);
   const catLabel = it.src === 'food'
     ? `${esc(it.kind || '음식점')} · ${esc(c.name)}`
-    : it.src === 'park'
+    : it.cat === 'park'
       ? `${esc(it.detail || '공원')} · ${esc(c.name)}`
       : (() => {
           const d = String(it.detail || '').replace(/\s/g, '');
@@ -484,13 +484,13 @@ function detailHtml (it) {
   if (it.tel) {
     rows.push(rowHtml('☎️ 전화', `<a href="tel:${esc(cleanTel(it.tel))}">${esc(it.tel)}</a>`));
   }
-  if (it.src !== 'park' && (it.hours || it.closed)) {
+  if (it.cat !== 'park' && (it.hours || it.closed)) {
     rows.push(rowHtml('🕒 영업시간', `${esc(it.hours || '-')}${it.closed ? `<span class="sub">휴무 ${esc(it.closed)}</span>` : ''}`));
   } else if (it.src === 'culture' && it.closed) {
     rows.push(rowHtml('🕒 휴무', esc(it.closed)));
   }
   if (it.parking) rows.push(rowHtml('🅿️ 주차', '가능'));
-  if (it.src === 'park') {
+  if (it.cat === 'park') {
     if (it.detail) rows.push(rowHtml('🌳 공원구분', esc(it.detail)));
     if (it.area) rows.push(rowHtml('📐 면적', esc(it.area)));
     if (it.fac) rows.push(rowHtml('🏃 보유시설', esc(it.fac.split('·').join(' · '))));
@@ -505,7 +505,7 @@ function detailHtml (it) {
     if (it.outdoor) v.push('실외 가능');
     rows.push(rowHtml('🏠 동반 장소', v.join(' · ')));
   }
-  if (it.src !== 'park') {
+  if (it.cat !== 'park') {
     if (it.maxSize) rows.push(rowHtml('🐕 입장 크기', esc(it.maxSize)));
     if (it.extraFee) rows.push(rowHtml('💰 추가 요금', esc(it.extraFee)));
     if (it.limits && it.limits.replace(/\s/g, '') !== '제한사항없음') {
@@ -516,7 +516,7 @@ function detailHtml (it) {
 
   const note = it.src === 'food'
     ? `<div class="d-note ok"><b>✅ ${NOTICE.food}</b>${NOTICE.foodList}</div>`
-    : it.src === 'park'
+    : it.cat === 'park'
       ? `<div class="d-note neutral">📅 ${parkBasis()} 공공데이터 기준 · ${NOTICE.park}</div>`
       : `<div class="d-note neutral">📅 ${basisText(it.updated) || '공공데이터'} 기준 · ${isMedical(it) ? NOTICE.medical : NOTICE.culture}</div>`;
   const outing = `<div class="d-outing">
