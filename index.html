@@ -85,6 +85,7 @@
     <span aria-hidden="true">🍚</span><span class="ghost-tx">사료 칼로리</span>
   </a>
   <button id="listBtn" class="ghost only-mobile" type="button"><span aria-hidden="true">☰</span><span class="ghost-tx">목록</span></button>
+  <button id="feedbackOpen" class="ghost" type="button" data-feedback-open aria-haspopup="dialog" aria-label="비밀 의견함 열기"><span aria-hidden="true">💬</span><span class="ghost-tx">의견함</span></button>
 </header>
 
 <div class="filters">
@@ -119,7 +120,7 @@
       </div>
       <p class="results-note" id="listNote"></p>
       <ul id="list"></ul>
-      <footer class="brand-foot">© <b>함께살개</b> · 공공데이터 기반 · <a href="data/DATA.md" target="_blank" rel="noopener">데이터 출처</a></footer>
+      <footer class="brand-foot">© <b>함께살개</b> · 공공데이터 기반 · <a href="data/DATA.md" target="_blank" rel="noopener">데이터 출처</a> · <button class="brand-foot-fb" type="button" data-feedback-open>💬 의견 보내기</button></footer>
     </div>
   </aside>
 
@@ -131,5 +132,7 @@
 
 <script src="https://dapi.kakao.com/v2/maps/sdk.js?appkey=0c26ef4958156f1ac84e9f0ba6313199&libraries=clusterer,services&autoload=false"></script>
 <script src="app.js?v=20261217u"></script>
+<script>window.FEEDBACK_CONFIG = { site: 'hamkkesalgae', accent: '#17a06a', accentDark: '#0f7d52', noFab: true };</script>
+<script src="feedback.js?v=20261217a" defer></script>
 </body>
 </html>

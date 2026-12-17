@@ -284,6 +284,12 @@ a { color: inherit; }
 }
 .brand-foot b { color: var(--ink-2); font-weight: 700; }
 .brand-foot a { color: #a7a196; }
+.brand-foot-fb {
+  padding: 0; border: 0; background: none; font: inherit;
+  font-size: 10.5px; color: #a7a196; cursor: pointer;
+  text-decoration: underline; text-underline-offset: 2px;
+}
+.brand-foot-fb:hover, .brand-foot-fb:focus-visible { color: var(--brand-dark); }
 
 /* ---------- 배지 ---------- */
 .badge {
