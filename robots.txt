@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://rlaharo.github.io/pet-friendly-map/sitemap.xml
