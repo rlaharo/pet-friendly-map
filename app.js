@@ -24,7 +24,7 @@ const CAT_ORDER = ['hp', 'ph', 'cafe', 'food', 'park', 'stay', 'tour', 'culture'
 const F = { name: 0, cat: 1, detail: 2, lat: 3, lng: 4, addr: 5, sigungu: 6,
             tel: 7, hours: 8, closed: 9, parking: 10, indoor: 11, outdoor: 12,
             maxSize: 13, extraFee: 14, limits: 15, updated: 16, dong: 17 };
-const DATA_VER = '20261217r';
+const DATA_VER = '20261217u';
 const P = { name: 0, kind: 1, lat: 2, lng: 3, addr: 4, sigungu: 5, dong: 6,
             area: 7, fac: 8, tel: 9, hours: 10, fee: 11, note: 12, updated: 13, src: 14 };
 
@@ -48,6 +48,7 @@ const state = {
   index: null, foodIndex: null, parkIndex: null,
   itemCache: new Map(), allItems: null,
   region: '', sigungu: '', sgKey: null, cat: '', q: '',
+  extraRegions: [],
   origin: null, fitPending: true,
   visible: [], selected: null, loading: 0
 };
@@ -89,6 +90,15 @@ function sigunguOf (addr) {
   if (/(특별시|광역시|특별자치시|특별자치도)$/.test(tok)) return '';
   return tok;
 }
+/* 시·군·구 필터는 '시' 단위로 통일한다.
+   원자료는 문화시설·공원이 '수원시 권선구'처럼 구를 붙이고 식약처 식당은 주소에서
+   '수원시'만 뽑아내, 같은 동네가 필터에서 갈라지던 문제를 막는다. */
+function sigCity (value) {
+  const s = String(value || '').trim();
+  if (!s) return '';
+  const first = s.split(/\s+/)[0];
+  return /(시|군|구)$/.test(first) ? first : s;
+}
 const isDesktop = () => window.matchMedia('(min-width: 861px)').matches;
 
 /* ---------- 정규화 ---------- */
@@ -96,7 +106,7 @@ function cultureItem (r, code) {
   const o = {
     name: r[F.name], cat: r[F.cat], detail: r[F.detail] || '',
     lat: r[F.lat], lng: r[F.lng], addr: r[F.addr] || '',
-    sigungu: r[F.sigungu] || sigunguOf(r[F.addr]),
+    sigungu: sigCity(r[F.sigungu] || sigunguOf(r[F.addr])),
     dong: r[F.dong] || '', road: '', kind: '',
     tel: r[F.tel] || '', hours: r[F.hours] || '', closed: r[F.closed] || '',
     parking: r[F.parking] || '', indoor: r[F.indoor] || '', outdoor: r[F.outdoor] || '',
@@ -112,7 +122,7 @@ function parkItem (r, code) {
   const o = {
     name: r[P.name], cat: 'park', detail: r[P.kind] || '',
     lat: r[P.lat], lng: r[P.lng], addr: r[P.addr] || '',
-    sigungu: r[P.sigungu] || '', dong: r[P.dong] || '', road: '', kind: r[P.kind] || '',
+    sigungu: sigCity(r[P.sigungu] || sigunguOf(r[P.addr])), dong: r[P.dong] || '', road: '', kind: r[P.kind] || '',
     tel: r[P.tel] || '', hours: r[P.hours] || '', closed: '',
     parking: fac.includes('주차') ? 'Y' : '', indoor: '', outdoor: 'Y',
     maxSize: '', extraFee: r[P.fee] || '', limits: r[P.note] || '',
@@ -320,10 +330,84 @@ async function allItems (progress) {
 }
 
 async function currentItems () {
-  if (state.region) return itemsForRegion(state.region);
+  if (state.region) {
+    const extra = state.origin ? state.extraRegions.filter(c => c !== state.region) : [];
+    if (!extra.length) return itemsForRegion(state.region);
+    const codes = [state.region, ...extra];
+    const lists = await Promise.all(codes.map(c => itemsForRegion(c)));
+    const out = [].concat(...lists);
+    if (!state.origin) return out;
+    /* 경계 지역에서 바로 옆 시·도 장소까지 이어 보여주되, 지도가 무거워지지 않게 반경 제한 */
+    return out.filter(it => haversine(state.origin.lat, state.origin.lng, it.lat, it.lng) <= MERGE_RADIUS_KM);
+  }
   return allItems((i, n) => {
     $('shown').innerHTML = `<span class="loading"></span> 전국 데이터 ${i}/${n}`;
   });
+}
+
+/* ---------- 내 위치 → 시·도 판별 ---------- */
+const MERGE_RADIUS_KM = 40;
+const PROVINCE_TO_CODE = {
+  서울특별시: 'seoul', 서울: 'seoul',
+  부산광역시: 'busan', 부산: 'busan',
+  대구광역시: 'daegu', 대구: 'daegu',
+  인천광역시: 'incheon', 인천: 'incheon',
+  광주광역시: 'gwangju', 광주: 'gwangju',
+  대전광역시: 'daejeon', 대전: 'daejeon',
+  울산광역시: 'ulsan', 울산: 'ulsan',
+  세종특별자치시: 'sejong', 세종: 'sejong',
+  경기도: 'gyeonggi', 경기: 'gyeonggi',
+  강원특별자치도: 'gangwon', 강원: 'gangwon', 강원도: 'gangwon',
+  충청북도: 'chungbuk', 충북: 'chungbuk',
+  충청남도: 'chungnam', 충남: 'chungnam',
+  전북특별자치도: 'jeonbuk', 전북: 'jeonbuk', 전라북도: 'jeonbuk',
+  전라남도: 'jeonnam', 전남: 'jeonnam',
+  경상북도: 'gyeongbuk', 경북: 'gyeongbuk',
+  경상남도: 'gyeongnam', 경남: 'gyeongnam',
+  제주특별자치도: 'jeju', 제주: 'jeju'
+};
+/* 카카오 좌표→행정구역. 실패하면 null (지오코딩을 못 써도 아래 대체 로직으로 동작) */
+function geocodeRegion (lat, lng) {
+  return new Promise(resolve => {
+    let done = false;
+    const finish = v => { if (!done) { done = true; resolve(v); } };
+    setTimeout(() => finish(null), 4000);
+    try {
+      if (!window.kakao || !kakao.maps || !kakao.maps.services || !kakao.maps.services.Geocoder) return finish(null);
+      new kakao.maps.services.Geocoder().coord2RegionCode(lng, lat, (data, status) => {
+        if (status !== 'OK' || !data || !data.length) return finish(null);
+        /* 법정동(B) 우선, 없으면 행정동(H) */
+        const row = data.find(r => r.region_type === 'B') || data[0];
+        finish({
+          province: String(row.region_1depth_name || '').trim(),
+          district: String(row.region_2depth_name || '').trim()
+        });
+      });
+    } catch (e) { finish(null); }
+  });
+}
+function codeFromGeocode (geo) {
+  if (!geo) return '';
+  const p = geo.province.replace(/\s/g, '');
+  if (PROVINCE_TO_CODE[p]) return PROVINCE_TO_CODE[p];
+  /* 2026 행정통합: '전남광주통합특별시'는 구가 붙으면 광주, 시·군이면 전남 */
+  if (/전남광주|광주전남/.test(p)) return /구$/.test(geo.district) ? 'gwangju' : 'jeonnam';
+  const hit = Object.keys(PROVINCE_TO_CODE).find(k => p.startsWith(k));
+  return hit ? PROVINCE_TO_CODE[hit] : '';
+}
+/* 지오코딩이 안 될 때: 후보 시·도의 실제 장소 중 가장 가까운 곳이 있는 지역을 고른다 */
+async function nearestRegionByPlace (lat, lng, codes) {
+  let best = null;
+  for (const code of codes) {
+    let items;
+    try { items = await itemsForRegion(code); } catch (e) { continue; }
+    for (const it of items) {
+      const d = haversine(lat, lng, it.lat, it.lng);
+      if (d < 1e-9) continue;
+      if (!best || d < best.d) best = { code, d };
+    }
+  }
+  return best ? best.code : '';
 }
 
 /* ---------- 시/군/구 ---------- */
@@ -610,7 +694,9 @@ function render (items) {
   state.visible = list;
   drawMarkers(list);
 
-  const label = state.sigungu ? `${state.sigungu} · ` : state.region ? `${regionName(state.region)} · ` : '전국 · ';
+  const label = state.sigungu ? `${state.sigungu} · `
+    : state.origin ? '내 주변 · '
+    : state.region ? `${regionName(state.region)} · ` : '전국 · ';
   $('shown').textContent = `${label}${list.length.toLocaleString()}곳`;
   $('sheetCount').textContent = list.length.toLocaleString();
   renderNote();
@@ -640,6 +726,7 @@ function bindEvents () {
     state.region = e.target.value;
     state.sigungu = '';
     state.origin = null;
+    state.extraRegions = [];
     state.fitPending = true;
     state.sgKey = null;
     closeDetail();
@@ -684,16 +771,35 @@ function bindEvents () {
     navigator.geolocation.getCurrentPosition(async pos => {
       const { latitude: lat, longitude: lng } = pos.coords;
       state.origin = { lat, lng };
+      /* bbox로 걸리는 인접 시·도 후보(경계 지역이면 2~3개) */
       const near = state.index.regions.filter(r =>
         lat >= r.bbox[0] - 0.05 && lat <= r.bbox[2] + 0.05 &&
         lng >= r.bbox[1] - 0.05 && lng <= r.bbox[3] + 0.05);
-      const codes = near.length ? near.map(r => r.code) : [state.region || 'seoul'];
-      state.region = codes[0];
+      let codes = near.map(r => r.code);
+      if (!codes.length) {
+        codes = state.index.regions.slice()
+          .sort((a, b) => {
+            const d = r => Math.hypot((r.bbox[0] + r.bbox[2]) / 2 - lat, (r.bbox[1] + r.bbox[3]) / 2 - lng);
+            return d(a) - d(b);
+          })
+          .slice(0, 3).map(r => r.code);
+      }
+      /* 1순위: 카카오 좌표→행정구역(정확한 현재 시·도)
+         2순위: 후보 시·도의 실제 장소 중 가장 가까운 곳 → 그 지역 */
+      const geo = await geocodeRegion(lat, lng);
+      let exact = codeFromGeocode(geo);
+      if (!exact || !state.index.regions.some(r => r.code === exact)) {
+        exact = await nearestRegionByPlace(lat, lng, codes);
+      }
+      if (!exact) exact = codes[0];
+      state.region = exact;
+      /* 경계 지역: 바로 옆 시·도도 함께 로드해 주변 장소가 끊기지 않게 */
+      state.extraRegions = codes.filter(c => c !== exact);
       state.sigungu = '';
       state.sgKey = null;
       state.fitPending = false;
       $('sigungu').value = '';
-      $('region').value = codes[0];
+      $('region').value = exact;
       const items = await currentItems();
       render(items);
       if (map) {
