@@ -24,7 +24,7 @@ const CAT_ORDER = ['hp', 'ph', 'cafe', 'food', 'park', 'stay', 'tour', 'culture'
 const F = { name: 0, cat: 1, detail: 2, lat: 3, lng: 4, addr: 5, sigungu: 6,
             tel: 7, hours: 8, closed: 9, parking: 10, indoor: 11, outdoor: 12,
             maxSize: 13, extraFee: 14, limits: 15, updated: 16, dong: 17 };
-const DATA_VER = '20261218d';
+const DATA_VER = '20261218e';
 const P = { name: 0, kind: 1, lat: 2, lng: 3, addr: 4, sigungu: 5, dong: 6,
             area: 7, fac: 8, tel: 9, hours: 10, fee: 11, note: 12, updated: 13, src: 14 };
 
@@ -431,6 +431,8 @@ async function currentItems (isCurrent) {
   }
   /* 검색어만 입력한 경우(지역 필터를 고르지 않음): 색인으로 해당 시도만 받아온다 */
   if (state.q && !state.regionPicked) {
+    /* 한 글자는 전국 어디에나 걸려 5MB를 받게 되므로 두 글자부터 찾는다 */
+    if (state.q.length < 2) return [];
     if (live()) $('shown').innerHTML = `<span class="loading"></span> 전국에서 찾는 중…`;
     const codes = await codesForQuery(state.q);
     if (codes.length) return loadCodes(codes);
@@ -698,7 +700,10 @@ function renderList (list) {
   const max = 200;
   if (!list.length) {
     const nationwide = (state.q && !state.regionPicked) || state.favOnly;
-    const hint = state.favOnly && !state.q && !state.cat
+    const tooShort = nationwide && state.q && state.q.length < 2;
+    const hint = tooShort
+      ? '전국에서 찾을 때는 두 글자 이상 입력해 주세요. (예: 부천, 중동, 산책)'
+      : state.favOnly && !state.q && !state.cat
       ? '아직 즐겨찾기한 곳이 없어요. 목록이나 상세의 ☆ 단추를 누르면 여기에 모여요.'
       : nationwide
         ? '전국에서 찾아봤지만 결과가 없어요. 검색어 철자를 확인하거나 다른 검색어로 찾아보세요.'
