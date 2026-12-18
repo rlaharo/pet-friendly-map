@@ -49,6 +49,7 @@ const state = {
   itemCache: new Map(), allItems: null,
   region: '', sigungu: '', sgKey: null, cat: '', q: '',
   regionPicked: false, favOnly: false,
+  searchIndex: null, searchPromise: null,
   extraRegions: [],
   origin: null, fitPending: true,
   visible: [], selected: null, loading: 0
@@ -361,14 +362,30 @@ async function loadIndex () {
   state.parkCodes = new Set(((state.parkIndex && state.parkIndex.regions) || []).map(r => r.code));
 }
 
+async function fetchJson (url, tries) {
+  let lastErr = null;
+  for (let k = 0; k < (tries || 2); k++) {
+    try {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return await res.json();
+    } catch (e) {
+      lastErr = e;
+      await new Promise(r => setTimeout(r, 400 * (k + 1)));
+    }
+  }
+  throw lastErr || new Error('fetch failed');
+}
+
 async function itemsForRegion (code) {
   if (state.itemCache.has(code)) return state.itemCache.get(code);
   const hasFood = !state.foodCodes || state.foodCodes.has(code);
   const hasPark = !state.parkCodes || state.parkCodes.has(code);
+  /* 한 파일이라도 받지 못하면 캐시하지 않는다 — 일시 실패한 지역이 빈 결과로 굳어버리지 않게 */
   const [cul, food, park] = await Promise.all([
-    fetch(`data/${code}.json?v=${DATA_VER}`).then(r => r.json()).catch(() => []),
-    hasFood ? fetch(`data/food/${code}.json?v=${DATA_VER}`).then(r => r.json()).catch(() => []) : Promise.resolve([]),
-    hasPark ? fetch(`data/park/${code}.json?v=${DATA_VER}`).then(r => r.json()).catch(() => []) : Promise.resolve([])
+    fetchJson(`data/${code}.json?v=${DATA_VER}`),
+    hasFood ? fetchJson(`data/food/${code}.json?v=${DATA_VER}`).catch(() => []) : Promise.resolve([]),
+    hasPark ? fetchJson(`data/park/${code}.json?v=${DATA_VER}`).catch(() => []) : Promise.resolve([])
   ]);
   const items = cul.map(r => cultureItem(r, code))
     .concat(food.map(r => foodItem(r, code)))
@@ -381,20 +398,36 @@ async function allItems (progress) {
   if (state.allItems) return state.allItems;
   const codes = state.index.regions.map(r => r.code);
   const out = [];
+  let failed = 0;
   for (let i = 0; i < codes.length; i++) {
     if (progress) progress(i + 1, codes.length);
-    out.push(...await itemsForRegion(codes[i]));
+    try {
+      out.push(...await itemsForRegion(codes[i]));
+    } catch (e) { failed++; }
     await new Promise(r => setTimeout(r, 0));
   }
-  state.allItems = out;
+  /* 한 지역이라도 실패하면 완성본으로 캐시하지 않고, 다음 새로고침에서 다시 시도한다 */
+  if (!failed && out.length) state.allItems = out;
   return out;
 }
 
 async function currentItems () {
   const allProgress = (i, n) => { $('shown').innerHTML = `<span class="loading"></span> 전국 데이터 ${i}/${n}`; };
-  /* 검색어만 입력한 경우(지역 필터를 고르지 않음)·즐겨찾기 보기는 전국을 대상으로 찾는다 */
-  if (state.favOnly) return allItems(allProgress);
-  if (state.q && !state.regionPicked) return allItems(allProgress);
+  /* 즐겨찾기 보기: 즐겨찾기한 이름이 있는 시도만 받아온다 */
+  if (state.favOnly && !state.q) {
+    const codes = await codesForNames([...favSet].map(k => k.split('|')[0]));
+    if (codes.length && codes.length < state.index.regions.length) return loadCodes(codes);
+    return allItems(allProgress);
+  }
+  /* 검색어만 입력한 경우(지역 필터를 고르지 않음): 색인으로 해당 시도만 받아온다 */
+  if (state.q && !state.regionPicked) {
+    const codes = await codesForQuery(state.q);
+    if (codes.length) {
+      if (codes.length < state.index.regions.length) return loadCodes(codes);
+      return allItems(allProgress);
+    }
+    return [];
+  }
   if (state.region) {
     const extra = state.origin ? state.extraRegions.filter(c => c !== state.region) : [];
     if (!extra.length) return itemsForRegion(state.region);
@@ -418,6 +451,43 @@ function searchAllNationwide () {
   $('sigungu').value = '';
   state.fitPending = true;
   refresh();
+}
+
+/* ---------- 전국 검색 색인 (data/search.json — 이름·주소·동네만) ---------- */
+function normQ (s) { return String(s || '').replace(/\s/g, '').toLowerCase(); }
+async function getSearchIndex () {
+  if (state.searchIndex) return state.searchIndex;
+  if (!state.searchPromise) {
+    state.searchPromise = fetchJson(`data/search.json?v=${DATA_VER}`)
+      .then(j => {
+        state.searchIndex = (j.rows || []).map(r => ({ n: normQ(r[0] + ' ' + r[5]), c: r[1] }));
+        return state.searchIndex;
+      })
+      .catch(() => { state.searchPromise = null; return []; });
+  }
+  return state.searchPromise;
+}
+async function codesForQuery (q) {
+  const ix = await getSearchIndex();
+  const set = new Set();
+  for (let i = 0; i < ix.length; i++) if (ix[i].n.includes(q)) set.add(ix[i].c);
+  return [...set];
+}
+async function codesForNames (names) {
+  const ix = await getSearchIndex();
+  const want = new Set(names.map(normQ).filter(Boolean));
+  if (!want.size) return [];
+  const set = new Set();
+  for (let i = 0; i < ix.length; i++) {
+    for (const w of want) {
+      if (ix[i].n.startsWith(w)) { set.add(ix[i].c); break; }
+    }
+  }
+  return [...set];
+}
+async function loadCodes (codes) {
+  const lists = await Promise.all(codes.map(c => itemsForRegion(c).catch(() => [])));
+  return [].concat(...lists);
 }
 
 /* ---------- 내 위치 → 시·도 판별 ---------- */
