@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>함께가개 — 전국 반려견 동반 지도</title>
 <meta name="description" content="강아지 동반 식당·애견 동반 카페부터 반려견 놀이터, 강아지 산책 공원, 24시 동물병원·동물약국, 애견 동반 숙소까지 — 소형견·대형견 동반 조건과 영업시간·주차 정보를 담은 공공데이터 30,289곳을 지도에서 한눈에 찾아보세요. 전국 반려견 동반 지도, 함께가개.">
-<meta name="keywords" content="강아지 동반 식당, 애견 동반 식당, 반려견 동반 식당, 강아지 동반 카페, 애견 동반 카페, 반려견 동반 카페, 강아지 놀이터, 반려견 놀이터, 애견 놀이터, 강아지 산책 공원, 반려견 산책로, 애견 동반 숙소, 반려견 동반 숙소, 강아지 펜션, 반려견 동반 여행, 강아지 갈만한 곳, 대형견 동반, 소형견 동반, 동물병원, 24시 동물병원, 동물약국, 펫프렌들리 지도, 반려견 동반 지도, 함께가개">
+<meta name="keywords" content="강아지 동반 식당, 애견 동반 식당, 반려견 동반 식당, 강아지 동반 카페, 애견 동반 카페, 반려견 동반 카페, 강아지 놀이터, 반려견 놀이터, 애견 놀이터, 강아지 산책 공원, 반려견 산책로, 애견 동반 숙소, 반려견 동반 숙소, 강아지 펜션, 반려견 동반 여행, 강아지 갈만한 곳, 대형견 동반, 소형견 동반, 동물병원, 24시 동물병원, 동물약국, 반려견 동반 제보, 방문자 후기, 펫프렌들리 지도, 반려견 동반 지도, 함께가개">
 <meta name="robots" content="index,follow">
 <link rel="canonical" href="https://rlaharo.github.io/pet-friendly-map/">
 <meta property="og:type" content="website">
@@ -28,8 +28,16 @@
 <meta name="naver-site-verification" content="63d21e2221e53b3b067e5e1f4c10654504e4450c" />
 <meta name="google-site-verification" content="sPB7Xo6BkuK3LvDO9x4nLRno7x3irni_bX2ofcmkHsY" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%90%BE%3C/text%3E%3C/svg%3E">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="함께가개">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="format-detection" content="telephone=yes">
 <link rel="preconnect" href="https://dapi.kakao.com">
-<link rel="stylesheet" href="style.css?v=20261218l">
+<link rel="preconnect" href="https://zspkmyornxutbunnkxod.supabase.co">
+<link rel="stylesheet" href="style.css?v=20261218m">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -52,9 +60,12 @@
   "featureList": [
     "전국 반려견 동반 시설·식당·카페·숙소·산책 공원·반려견 놀이터 지도 검색",
     "시·도 및 시·군·구별 필터와 카테고리 필터",
-    "현재 위치 기준 거리순 정렬",
+    "현 지도에서 재검색(지도 영역 안의 장소만 보기)",
+    "현재 위치 또는 지도 중심 기준 거리 표시와 거리순·이름순 정렬",
+    "방문자 동반 제보·후기 작성과 실시간 열람",
     "영업시간·휴무·주차·실내외 동반 가능 여부·입장 크기·추가요금 확인",
-    "산책 공원·반려견 놀이터 면적·시설·운영시간·이용요금 안내"
+    "산책 공원·반려견 놀이터 면적·시설·운영시간·이용요금 안내",
+    "홈 화면 추가(PWA) 지원"
   ],
   "areaServed": {
     "@type": "Country",
@@ -103,7 +114,9 @@
   <div id="map" role="application" aria-label="반려견 동반 지도"></div>
   <div id="mapMsg" class="mapmsg" hidden></div>
 
-  <div class="teaser">🛠️ 실제 방문·야외석 동반 정보 <b>제보 기능 준비 중</b></div>
+  <button id="mapRescan" class="rescan" type="button" hidden>↻ 현 지도에서 재검색</button>
+
+  <div class="teaser">🐾 장소를 눌러 <b>방문자 제보·후기</b>를 남기고 볼 수 있어요</div>
 
   <aside class="results" id="results" aria-label="검색 결과 목록">
     <button class="results-handle" id="resultsToggle" type="button" aria-expanded="false">
@@ -119,6 +132,12 @@
           <span>우리 아이랑 갈 만한 곳, 같이 찾아볼까요?</span>
         </p>
       </div>
+      <div class="sortbar" role="group" aria-label="목록 정렬">
+        <span class="sortbar-k">정렬</span>
+        <button class="sortbtn on" type="button" data-sort="dist" aria-pressed="true">거리순</button>
+        <button class="sortbtn" type="button" data-sort="name" aria-pressed="false">이름순</button>
+        <span class="sortbar-hint" id="sortHint">지도 중심 기준</span>
+      </div>
       <p class="results-note" id="listNote"></p>
       <ul id="list"></ul>
       <footer class="brand-foot"><a href="https://rlaharo.github.io/" target="_blank" rel="noopener">© <b>함께살개</b></a> · 공공데이터 기반 · <a href="data/DATA.md" target="_blank" rel="noopener">데이터 출처</a> · <button class="brand-foot-fb" type="button" data-feedback-open>💬 의견 보내기</button></footer>
@@ -132,7 +151,7 @@
 </main>
 
 <script src="https://dapi.kakao.com/v2/maps/sdk.js?appkey=0c26ef4958156f1ac84e9f0ba6313199&libraries=clusterer,services&autoload=false"></script>
-<script src="app.js?v=20261218l"></script>
+<script src="app.js?v=20261218m"></script>
 <script>window.FEEDBACK_CONFIG = { site: 'hamkkesalgae', accent: '#17a06a', accentDark: '#0f7d52', noFab: true };</script>
 <script src="feedback.js?v=20261217a" defer></script>
 </body>

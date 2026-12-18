@@ -24,7 +24,7 @@ const CAT_ORDER = ['hp', 'ph', 'cafe', 'food', 'park', 'stay', 'tour', 'culture'
 const F = { name: 0, cat: 1, detail: 2, lat: 3, lng: 4, addr: 5, sigungu: 6,
             tel: 7, hours: 8, closed: 9, parking: 10, indoor: 11, outdoor: 12,
             maxSize: 13, extraFee: 14, limits: 15, updated: 16, dong: 17 };
-const DATA_VER = '20261218l';
+const DATA_VER = '20261218m';
 const P = { name: 0, kind: 1, lat: 2, lng: 3, addr: 4, sigungu: 5, dong: 6,
             area: 7, fac: 8, tel: 9, hours: 10, fee: 11, note: 12, updated: 13, src: 14 };
 
@@ -44,6 +44,10 @@ const COUPANG_CONFIG = {
 const KOREA_BOUNDS = { minLat: 33.05, minLng: 124.5, maxLat: 38.65, maxLng: 131.1 };
 
 const $ = id => document.getElementById(id);
+const SORT_KEY = 'hk_sort_v1';
+function loadSort () {
+  try { return localStorage.getItem(SORT_KEY) === 'name' ? 'name' : 'dist'; } catch (e) { return 'dist'; }
+}
 const state = {
   index: null, foodIndex: null, parkIndex: null,
   itemCache: new Map(), allItems: null,
@@ -52,7 +56,9 @@ const state = {
   searchIndex: null, searchPromise: null, itemPending: null,
   extraRegions: [],
   origin: null, fitPending: true,
-  visible: [], selected: null, loading: 0
+  visible: [], selected: null, loading: 0,
+  /* 1위 기능: 현 지도에서 재검색 · 거리순/이름순 정렬 */
+  sortBy: loadSort(), mapFilter: null, mapCodes: null, lastItems: null
 };
 
 /* ---------- 즐겨찾기 (localStorage) ---------- */
@@ -203,6 +209,12 @@ function initMap () {
   });
   map.addControl(new kakao.maps.ZoomControl(), kakao.maps.ControlPosition.RIGHT);
   map.addControl(new kakao.maps.MapTypeControl(), kakao.maps.ControlPosition.TOPRIGHT);
+  kakao.maps.event.addListener(map, 'idle', onMapIdle);
+  kakao.maps.event.addListener(map, 'dragstart', () => { suppressIdleUntil = 0; });
+  kakao.maps.event.addListener(map, 'zoomstart', () => { suppressIdleUntil = 0; });
+  /* 첫 화면 맞춤(fitCurrent) 뒤에 뜨는 idle을 재검색 버튼으로 오해하지 않게 기준을 잡아 둔다 */
+  suppressIdleUntil = Date.now() + 2000;
+  baselineBoundsKey = boundsKeyOf(map.getBounds());
 
   const st = (size, bg, fs) => ({
     width: `${size}px`, height: `${size}px`, background: bg, color: '#fff',
@@ -273,6 +285,7 @@ function trimmedBounds (list, trim) {
 function fitCurrent () {
   if (!map) return;
   const pad = mapPadding();
+  suppressIdleUntil = Date.now() + 1600;
   const nationwide = (state.q && !state.regionPicked) || state.favOnly;
   if ((state.sigungu || nationwide) && state.visible.length) {
     if (state.visible.length === 1) {
@@ -303,6 +316,90 @@ function fitCurrent () {
       new kakao.maps.LatLng(KOREA_BOUNDS.maxLat, KOREA_BOUNDS.maxLng));
   }
   map.setBounds(b, pad[0], pad[1], pad[2], pad[3]);
+}
+
+/* ---------- 현 지도에서 재검색 · 거리 기준 ---------- */
+let suppressIdleUntil = 0;
+let baselineBoundsKey = '';
+function boundsKeyOf (b) {
+  const sw = b.getSouthWest(), ne = b.getNorthEast();
+  return [sw.getLat(), sw.getLng(), ne.getLat(), ne.getLng()].map(v => v.toFixed(4)).join(',');
+}
+function showRescan (on) {
+  const btn = $('mapRescan');
+  if (!btn) return;
+  btn.hidden = !on;
+  btn.classList.toggle('on', !!on);
+}
+function onMapIdle () {
+  if (!map) return;
+  const key = boundsKeyOf(map.getBounds());
+  /* 프로그램이 옮긴 지도(내 위치·장소 선택·결과 맞춤) 뒤에는 버튼을 띄우지 않고 기준만 갱신 */
+  if (Date.now() < suppressIdleUntil) { baselineBoundsKey = key; showRescan(false); return; }
+  showRescan(key !== baselineBoundsKey);
+}
+/* 거리 기준: 내 위치가 있으면 내 위치, 없으면 지도 중심 */
+function distOrigin () {
+  if (state.origin) return state.origin;
+  if (map) {
+    const c = map.getCenter();
+    return { lat: c.getLat(), lng: c.getLng(), fromMap: true };
+  }
+  return null;
+}
+function inBounds (it, b) {
+  return it.lat >= b.minLat && it.lat <= b.maxLat && it.lng >= b.minLng && it.lng <= b.maxLng;
+}
+function clearMapFilter () {
+  state.mapFilter = null;
+  state.mapCodes = null;
+  showRescan(false);
+}
+async function rescanCurrentView () {
+  if (!map || !state.index) return;
+  const b = map.getBounds();
+  const box = {
+    minLat: b.getSouthWest().getLat(), minLng: b.getSouthWest().getLng(),
+    maxLat: b.getNorthEast().getLat(), maxLng: b.getNorthEast().getLng()
+  };
+  const codes = state.index.regions.filter(r =>
+    r.bbox[0] <= box.maxLat && r.bbox[2] >= box.minLat &&
+    r.bbox[1] <= box.maxLng && r.bbox[3] >= box.minLng).map(r => r.code);
+  baselineBoundsKey = boundsKeyOf(b);
+  showRescan(false);
+  if (!codes.length || codes.length > 6) {
+    /* 지도가 넓으면(시·도 7곳 이상) 시·도 파일을 통째로 받지 않고 좁히도록 안내 */
+    clearMapFilter();
+    state.fitPending = false;
+    toast(codes.length ? '지도가 넓어요 — 조금 확대한 뒤 ↻를 눌러 주세요' : '지도 안에 지역이 없어요');
+    refresh();
+    return;
+  }
+  state.mapFilter = box;
+  state.mapCodes = codes;
+  state.fitPending = false;
+  state.sigungu = '';
+  state.sgKey = null;
+  if ($('sigungu')) $('sigungu').value = '';
+  setFavOnly(false);
+  closeDetail();
+  $('shown').innerHTML = `<span class="loading"></span> 지도 안에서 찾는 중…`;
+  refresh();
+}
+function setSortBy (mode) {
+  state.sortBy = mode === 'name' ? 'name' : 'dist';
+  try { localStorage.setItem(SORT_KEY, state.sortBy); } catch (e) {}
+  updateSortUI();
+  if (state.lastItems) render(state.lastItems); else refresh();
+}
+function updateSortUI () {
+  document.querySelectorAll('.sortbtn').forEach(b => {
+    const on = (b.dataset.sort || 'dist') === state.sortBy;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', String(on));
+  });
+  const hint = $('sortHint');
+  if (hint) hint.textContent = state.origin ? '내 위치 기준' : '지도 중심 기준';
 }
 
 /* ---------- 데이터 ---------- */
@@ -425,6 +522,11 @@ async function allItems (progress) {
 async function currentItems (isCurrent) {
   const live = typeof isCurrent === 'function' ? isCurrent : () => true;
   const allProgress = (i, n) => { if (live()) $('shown').innerHTML = `<span class="loading"></span> 전국 데이터 ${i}/${n}`; };
+  /* 현 지도에서 재검색: 화면에 걸친 시·도의 자료만 읽어 온다 */
+  if (state.mapCodes && state.mapCodes.length) {
+    if (live()) $('shown').innerHTML = `<span class="loading"></span> 지도 안에서 찾는 중…`;
+    return loadCodes(state.mapCodes).then(list => list);
+  }
   /* 즐겨찾기 보기: 즐겨찾기한 이름이 있는 시도만 받아온다 */
   if (state.favOnly) {
     const favCodes = await codesForNames([...favSet].map(k => k.split('|')[0]));
@@ -465,6 +567,7 @@ function searchAllNationwide () {
   state.regionPicked = true;
   state.sigungu = '';
   state.sgKey = null;
+  clearMapFilter();
   $('region').value = '';
   $('sigungu').value = '';
   state.fitPending = true;
@@ -623,6 +726,7 @@ function resetFilters () {
     c.classList.toggle('on', (c.dataset.cat || '') === '');
   });
   setFavOnly(false);
+  clearMapFilter();
   state.sigungu = ''; $('sigungu').value = '';
   state.region = 'seoul'; state.regionPicked = false; $('region').value = 'seoul';
   state.origin = null; state.extraRegions = [];
@@ -638,7 +742,7 @@ function setFavOnly (on) {
 function updateResetBtn () {
   const btn = $('resetFilters');
   if (!btn) return;
-  btn.hidden = !(state.q || state.cat || state.favOnly || state.sigungu || state.regionPicked);
+  btn.hidden = !(state.q || state.cat || state.favOnly || state.sigungu || state.regionPicked || state.mapFilter);
 }
 
 /* ---------- 목록 ---------- */
@@ -714,6 +818,8 @@ function renderList (list) {
     const tooShort = nationwide && state.q && state.q.length < 2;
     const hint = tooShort
       ? '전국에서 찾을 때는 두 글자 이상 입력해 주세요. (예: 부천, 중동, 산책)'
+      : state.mapFilter
+        ? '지도 안에 조건에 맞는 곳이 없어요. 지도를 조금 넓혀 ↻를 다시 눌러 보세요.'
       : state.favOnly && !state.q && !state.cat
       ? '아직 즐겨찾기한 곳이 없어요. 목록이나 상세의 ☆ 단추를 누르면 여기에 모여요.'
       : nationwide
@@ -747,6 +853,184 @@ function renderNote () {
 }
 function parkBasis () {
   return (state.parkIndex && state.parkIndex.basis) || '공공데이터';
+}
+
+/* ---------- 방문자 제보·후기 (Supabase place_reviews) ---------- */
+const REVIEW = {
+  endpoint: 'https://zspkmyornxutbunnkxod.supabase.co',
+  table: 'place_reviews',
+  /* 프론트에만 두는 공개용 publishable 키 (service_role 키 없음) */
+  key: 'sb_publishable_aBCs2UkitaIXSWQ1s0gpOw_ivc07LQT',
+  max: 300,
+  tags: ['야외동반', '실내동반', '목줄필수', '주차편함', '물그릇 제공', '한적해요'],
+  cooldownMs: 20000
+};
+let revSeq = 0;
+function placeKeyOf (it) {
+  return `${it.region}|${Number(it.lat).toFixed(5)}|${Number(it.lng).toFixed(5)}`;
+}
+function reviewTime (iso) {
+  const t = Date.parse(iso);
+  if (!isFinite(t)) return '';
+  const s = (Date.now() - t) / 1000;
+  if (s < 60) return '방금';
+  if (s < 3600) return `${Math.floor(s / 60)}분 전`;
+  if (s < 86400) return `${Math.floor(s / 3600)}시간 전`;
+  if (s < 86400 * 7) return `${Math.floor(s / 86400)}일 전`;
+  const d = new Date(t);
+  return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
+}
+function reviewTagsOf (row) {
+  return String(row.visit_tag || '').split(',').map(s => s.trim()).filter(Boolean);
+}
+function reviewItemHtml (row) {
+  const tags = reviewTagsOf(row);
+  return `<li class="rev-item">
+    <div class="rev-top"><b>${esc(row.nickname || '익명')}</b><span>${esc(reviewTime(row.created_at))}</span></div>
+    ${tags.length ? `<div class="rev-tagrow">${tags.map(t => `<span class="rev-tag">${esc(t)}</span>`).join('')}</div>` : ''}
+    <p class="rev-txt">${esc(row.comment)}</p>
+  </li>`;
+}
+function reviewSectionHtml (it) {
+  const picks = REVIEW.tags.map(t =>
+    `<button class="rev-tag-pick" type="button" data-tag="${esc(t)}" aria-pressed="false">${esc(t)}</button>`).join('');
+  return `<section class="rev" aria-label="방문자 제보·후기">
+    <div class="rev-head">
+      <b>🐾 방문자 제보·후기</b>
+      <span class="rev-count">불러오는 중…</span>
+    </div>
+    <div class="rev-sum" hidden></div>
+    <ul class="rev-list"></ul>
+    <form class="rev-form" novalidate>
+      <div class="rev-form-title">다녀오셨다면 한 줄 제보 남겨 주세요</div>
+      <div class="rev-tagpick" role="group" aria-label="방문 태그 (최대 3개)">${picks}</div>
+      <input class="rev-nick" type="text" maxlength="20" autocomplete="off" placeholder="닉네임 (선택)" aria-label="닉네임 (선택)">
+      <textarea class="rev-ta" rows="3" maxlength="300" placeholder="예) 야외석이 넓고 물그릇을 따로 챙겨 주셨어요. 중형견도 편해요." aria-label="제보 내용"></textarea>
+      <div class="rev-foot">
+        <span class="rev-cnt">0 / 300</span>
+        <button class="rev-send" type="submit">제보 남기기</button>
+      </div>
+      <p class="rev-err" role="alert" hidden></p>
+      <p class="rev-note">누구나 볼 수 있고, 작성한 제보는 스스로 지울 수 없어요. 개인정보·연락처는 적지 마세요.</p>
+    </form>
+  </section>`;
+}
+function initReviews (it) {
+  const sec = $('detailBody').querySelector('.rev');
+  if (!sec) return;
+  const seq = ++revSeq;
+  const key = placeKeyOf(it);
+  const listEl = sec.querySelector('.rev-list');
+  const countEl = sec.querySelector('.rev-count');
+  const sumEl = sec.querySelector('.rev-sum');
+  const form = sec.querySelector('.rev-form');
+  const ta = sec.querySelector('.rev-ta');
+  const nick = sec.querySelector('.rev-nick');
+  const cnt = sec.querySelector('.rev-cnt');
+  const errEl = sec.querySelector('.rev-err');
+  const sendBtn = sec.querySelector('.rev-send');
+  const picked = new Set();
+  const url = `${REVIEW.endpoint}/rest/v1/${REVIEW.table}?place_key=eq.${encodeURIComponent(key)}` +
+    '&select=id,nickname,visit_tag,comment,created_at&order=created_at.desc&limit=30';
+
+  sec.querySelectorAll('.rev-tag-pick').forEach(b => {
+    b.addEventListener('click', () => {
+      const t = b.dataset.tag;
+      if (picked.has(t)) {
+        picked.delete(t); b.classList.remove('on'); b.setAttribute('aria-pressed', 'false');
+      } else if (picked.size >= 3) {
+        toast('태그는 3개까지 고를 수 있어요');
+      } else {
+        picked.add(t); b.classList.add('on'); b.setAttribute('aria-pressed', 'true');
+      }
+    });
+  });
+  ta.addEventListener('input', () => {
+    cnt.textContent = `${ta.value.length} / ${REVIEW.max}`;
+    cnt.classList.toggle('over', ta.value.length > REVIEW.max);
+    errEl.hidden = true;
+  });
+  form.addEventListener('submit', e => { e.preventDefault(); send(); });
+
+  function paint (rows) {
+    if (seq !== revSeq) return;
+    countEl.textContent = rows.length ? `${rows.length}개` : '아직 없어요';
+    if (!rows.length) {
+      listEl.innerHTML = `<li class="rev-empty">아직 제보가 없어요. 다녀오셨다면 첫 제보를 남겨 주세요 🐾</li>`;
+      sumEl.hidden = true;
+      return;
+    }
+    listEl.innerHTML = rows.map(reviewItemHtml).join('');
+    const c = new Map();
+    rows.forEach(r => reviewTagsOf(r).forEach(t => c.set(t, (c.get(t) || 0) + 1)));
+    const top = [...c.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4);
+    if (top.length) {
+      sumEl.hidden = false;
+      sumEl.innerHTML = top.map(([t, n]) => `<span class="rev-tag">${esc(t)} ${n}</span>`).join('');
+    } else {
+      sumEl.hidden = true;
+    }
+  }
+  function load () {
+    return fetch(url, { headers: { apikey: REVIEW.key, Authorization: 'Bearer ' + REVIEW.key } })
+      .then(res => res.ok ? res.json() : Promise.reject(new Error('HTTP ' + res.status)))
+      .then(rows => paint(Array.isArray(rows) ? rows : []))
+      .catch(() => {
+        if (seq !== revSeq) return;
+        countEl.textContent = '';
+        listEl.innerHTML = `<li class="rev-empty">제보를 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.</li>`;
+      });
+  }
+  async function send () {
+    const text = ta.value.trim();
+    if (!text) { errEl.textContent = '남기실 내용을 적어 주세요.'; errEl.hidden = false; ta.focus(); return; }
+    if (text.length > REVIEW.max) {
+      errEl.textContent = `제보는 ${REVIEW.max}자까지 남길 수 있어요. 지금은 ${text.length}자예요.`;
+      errEl.hidden = false; ta.focus(); return;
+    }
+    try {
+      const last = Number(localStorage.getItem('hk_rev_last') || 0);
+      if (Date.now() - last < REVIEW.cooldownMs) {
+        errEl.textContent = '잠시 뒤 다시 남겨 주세요.'; errEl.hidden = false; return;
+      }
+    } catch (e) {}
+    sendBtn.disabled = true;
+    sendBtn.textContent = '남기는 중…';
+    errEl.hidden = true;
+    try {
+      const res = await fetch(`${REVIEW.endpoint}/rest/v1/${REVIEW.table}`, {
+        method: 'POST',
+        headers: {
+          apikey: REVIEW.key,
+          Authorization: 'Bearer ' + REVIEW.key,
+          'Content-Type': 'application/json',
+          Prefer: 'return=representation'
+        },
+        body: JSON.stringify({
+          place_key: key,
+          nickname: nick.value.trim().slice(0, 20) || null,
+          visit_tag: picked.size ? [...picked].join(',') : null,
+          comment: text
+        })
+      });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      ta.value = '';
+      cnt.textContent = `0 / ${REVIEW.max}`;
+      cnt.classList.remove('over');
+      picked.clear();
+      sec.querySelectorAll('.rev-tag-pick.on').forEach(b => { b.classList.remove('on'); b.setAttribute('aria-pressed', 'false'); });
+      try { localStorage.setItem('hk_rev_last', String(Date.now())); } catch (e) {}
+      toast('제보 고마워요! 🐾');
+      load();
+    } catch (e) {
+      errEl.textContent = '제보를 남기지 못했어요. 잠시 후 다시 시도해 주세요.';
+      errEl.hidden = false;
+    } finally {
+      sendBtn.disabled = false;
+      sendBtn.textContent = '제보 남기기';
+    }
+  }
+  load();
 }
 
 /* ---------- 상세 ---------- */
@@ -838,6 +1122,7 @@ function detailHtml (it) {
     <div class="d-acts">${acts}</div>
     <dl class="d-rows">${rows.join('') || rowHtml('📍 주소', esc(it.addr || '-'))}</dl>
     ${note}
+    ${reviewSectionHtml(it)}
     ${outing}
     <div class="d-foot">
       좌표 ${it.lat.toFixed(5)}, ${it.lng.toFixed(5)} · <a href="${geoLink}" target="_blank" rel="noopener">카카오맵에서 보기</a><br>
@@ -863,8 +1148,10 @@ function select (it, opts) {
   $('detailBody').innerHTML = detailHtml(it);
   $('detail').classList.add('open');
   $('detail').setAttribute('aria-hidden', 'false');
+  initReviews(it);
   if (!isDesktop()) $('results').classList.remove('open');
   if (map && !(opts && opts.noPan)) {
+    suppressIdleUntil = Date.now() + 1600;
     const pos = new kakao.maps.LatLng(it.lat, it.lng);
     if (map.getLevel() > 5) {
       map.setLevel(5, { anchor: pos });
@@ -946,6 +1233,7 @@ async function shareCurrent () {
 async function openPlaceFromUrl () {
   const p = parseUrlPlace();
   if (!p || !state.index.regions.some(r => r.code === p.region)) return false;
+  clearMapFilter();
   state.region = p.region;
   state.regionPicked = true;
   state.sigungu = '';
@@ -966,7 +1254,8 @@ async function openPlaceFromUrl () {
 }
 
 function countLabel (n) {
-  const label = state.sigungu ? `${state.sigungu} · `
+  const label = state.mapFilter ? '지도 안 · '
+    : state.sigungu ? `${state.sigungu} · `
     : state.favOnly ? '즐겨찾기 · '
     : state.q && !state.regionPicked ? '전국 검색 · '
     : state.origin ? '내 주변 · '
@@ -976,20 +1265,30 @@ function countLabel (n) {
 
 /* ---------- 렌더 ---------- */
 function render (items) {
+  state.lastItems = items;
   const nationwide = (state.q && !state.regionPicked) || state.favOnly;
   syncSigungu(items, !nationwide);
-  const list = items.filter(matches);
-  if (state.origin) {
-    list.forEach(it => { it._d = haversine(state.origin.lat, state.origin.lng, it.lat, it.lng); });
-    list.sort((a, b) => a._d - b._d);
+  let list = items.filter(matches);
+  if (state.mapFilter) list = list.filter(it => inBounds(it, state.mapFilter));
+
+  /* 거리 계산: 내 위치가 있으면 내 위치, 없으면 지도 중심 기준 */
+  const ref = distOrigin();
+  if (ref) {
+    list.forEach(it => { it._d = haversine(ref.lat, ref.lng, it.lat, it.lng); });
   } else {
     list.forEach(it => { it._d = null; });
+  }
+  if (state.sortBy === 'name') {
+    list = list.slice().sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ko'));
+  } else if (ref) {
+    list = list.slice().sort((a, b) => a._d - b._d);
   }
   state.visible = list;
   drawMarkers(list);
 
   $('shown').textContent = countLabel(list.length);
   $('sheetCount').textContent = list.length.toLocaleString();
+  updateSortUI();
   renderNote();
   renderList(list);
   updateResetBtn();
@@ -1032,6 +1331,7 @@ function bindEvents () {
     state.region = e.target.value;
     state.regionPicked = true;
     setFavOnly(false);
+    clearMapFilter();
     state.sigungu = '';
     state.origin = null;
     state.extraRegions = [];
@@ -1045,6 +1345,7 @@ function bindEvents () {
     state.sigungu = e.target.value;
     state.regionPicked = true;
     setFavOnly(false);
+    clearMapFilter();
     state.fitPending = true;
     refresh();
   });
@@ -1054,6 +1355,7 @@ function bindEvents () {
     if (!b) return;
     if (b.id === 'favChip') {
       setFavOnly(!state.favOnly);
+      clearMapFilter();
       state.fitPending = true;
       refresh();
       return;
@@ -1072,6 +1374,7 @@ function bindEvents () {
     clearTimeout(qt);
     qt = setTimeout(() => {
       state.q = v.replace(/\s/g, '').toLowerCase();
+      clearMapFilter();
       state.fitPending = true;
       refresh();
     }, 180);
@@ -1080,12 +1383,17 @@ function bindEvents () {
     $('q').value = '';
     $('qClear').hidden = true;
     state.q = '';
+    clearMapFilter();
     if (!state.regionPicked) $('region').value = state.region;
     state.fitPending = true;
     $('q').focus();
     refresh();
   });
   $('resetFilters').addEventListener('click', resetFilters);
+  $('mapRescan').addEventListener('click', () => { rescanCurrentView(); });
+  document.querySelectorAll('.sortbtn').forEach(b => {
+    b.addEventListener('click', () => setSortBy(b.dataset.sort));
+  });
   $('listNote').addEventListener('click', e => {
     if (e.target.closest('[data-search-all]')) searchAllNationwide();
   });
@@ -1101,6 +1409,7 @@ function bindEvents () {
     navigator.geolocation.getCurrentPosition(async pos => {
       const { latitude: lat, longitude: lng } = pos.coords;
       state.origin = { lat, lng };
+      clearMapFilter();
       /* bbox로 걸리는 인접 시·도 후보(경계 지역이면 2~3개) */
       const near = state.index.regions.filter(r =>
         lat >= r.bbox[0] - 0.05 && lat <= r.bbox[2] + 0.05 &&
@@ -1134,6 +1443,7 @@ function bindEvents () {
       const items = await currentItems();
       render(items);
       if (map) {
+        suppressIdleUntil = Date.now() + 1800;
         map.setLevel(6);
         map.panTo(new kakao.maps.LatLng(lat, lng));
       }
@@ -1192,11 +1502,29 @@ function showMapMsg (html) {
 
 async function boot () {
   bindEvents();
+  updateSortUI();
   try {
     await loadIndex();
   } catch (e) {
     $('shown').textContent = '데이터를 불러오지 못했어요';
     return;
+  }
+
+  /* PWA 바로가기(?cat=food / ?cat=park)에서 카테고리만 먼저 골라 준다 */
+  try {
+    const catParam = (new URLSearchParams(location.search).get('cat') || '').trim();
+    if (catParam) {
+      const chip = [...$('cats').children].find(c => (c.dataset.cat || '') === catParam);
+      if (chip) {
+        state.cat = catParam;
+        [...$('cats').children].forEach(c => { if (c.id !== 'favChip') c.classList.toggle('on', c === chip); });
+      }
+    }
+  } catch (e) {}
+
+  /* PWA: 홈 화면 추가·오프라인 대비 서비스워커 (https에서만) */
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    try { navigator.serviceWorker.register('sw.js', { scope: './' }).catch(() => {}); } catch (e) {}
   }
 
   if (!window.kakao || !kakao.maps) {
@@ -1216,9 +1544,13 @@ async function boot () {
       }
       if (mapReady) {
         $('mapMsg').hidden = true;
-        if (state.visible.length) drawMarkers(state.visible);
-        state.fitPending = true;
-        requestAnimationFrame(fitCurrent);
+        requestAnimationFrame(() => {
+          fitCurrent();
+          state.fitPending = false;
+          /* 지도 중심이 정해진 뒤 거리·정렬을 한 번 더 계산해 카드에 거리를 보여 준다 */
+          if (state.lastItems) render(state.lastItems);
+          else if (state.visible.length) drawMarkers(state.visible);
+        });
       }
     });
     setTimeout(() => {

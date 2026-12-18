@@ -1,0 +1,35 @@
+{
+  "name": "함께가개 — 전국 반려견 동반 지도",
+  "short_name": "함께가개",
+  "description": "강아지 동반 식당·카페, 반려견 놀이터, 산책 공원, 동물병원·약국까지 30,289곳을 지도에서 찾고 방문자 제보를 확인하세요.",
+  "lang": "ko-KR",
+  "dir": "ltr",
+  "start_url": "./?src=pwa",
+  "scope": "./",
+  "id": "https://rlaharo.github.io/pet-friendly-map/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui", "browser"],
+  "orientation": "any",
+  "background_color": "#FBF9F4",
+  "theme_color": "#17A06A",
+  "categories": ["travel", "lifestyle", "navigation"],
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    {
+      "name": "동반 식당·카페",
+      "short_name": "동반식당",
+      "url": "./?cat=food",
+      "icons": [{ "src": "icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "산책·공원",
+      "short_name": "산책공원",
+      "url": "./?cat=park",
+      "icons": [{ "src": "icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
+}
