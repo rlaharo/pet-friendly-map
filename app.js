@@ -24,7 +24,7 @@ const CAT_ORDER = ['hp', 'ph', 'cafe', 'food', 'park', 'stay', 'tour', 'culture'
 const F = { name: 0, cat: 1, detail: 2, lat: 3, lng: 4, addr: 5, sigungu: 6,
             tel: 7, hours: 8, closed: 9, parking: 10, indoor: 11, outdoor: 12,
             maxSize: 13, extraFee: 14, limits: 15, updated: 16, dong: 17 };
-const DATA_VER = '20261218b';
+const DATA_VER = '20261218c';
 const P = { name: 0, kind: 1, lat: 2, lng: 3, addr: 4, sigungu: 5, dong: 6,
             area: 7, fac: 8, tel: 9, hours: 10, fee: 11, note: 12, updated: 13, src: 14 };
 
@@ -913,12 +913,22 @@ function refresh () {
   clearTimeout(timer);
   const seq = ++refreshSeq;
   timer = setTimeout(async () => {
-    const items = await currentItems();
+    let items;
+    try {
+      items = await currentItems();
+    } catch (e) {
+      console.error('[함께가개] 목록 불러오기 실패', e);
+      if (seq === refreshSeq) $('shown').textContent = '데이터를 불러오지 못했어요 — 잠시 뒤 다시 시도해 주세요';
+      return;
+    }
     /* 늦게 도착한 이전 요청 결과가 최신 화면을 덮어쓰지 않게 */
     if (seq !== refreshSeq) return;
     render(items);
   }, 130);
 }
+window.addEventListener('unhandledrejection', e => {
+  console.error('[함께가개] 처리되지 않은 오류', e.reason);
+});
 
 /* ---------- 이벤트 ---------- */
 function bindEvents () {
