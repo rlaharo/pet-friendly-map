@@ -24,7 +24,7 @@ const CAT_ORDER = ['hp', 'ph', 'cafe', 'food', 'park', 'stay', 'tour', 'culture'
 const F = { name: 0, cat: 1, detail: 2, lat: 3, lng: 4, addr: 5, sigungu: 6,
             tel: 7, hours: 8, closed: 9, parking: 10, indoor: 11, outdoor: 12,
             maxSize: 13, extraFee: 14, limits: 15, updated: 16, dong: 17 };
-const DATA_VER = '20261218g';
+const DATA_VER = '20261218h';
 const P = { name: 0, kind: 1, lat: 2, lng: 3, addr: 4, sigungu: 5, dong: 6,
             area: 7, fac: 8, tel: 9, hours: 10, fee: 11, note: 12, updated: 13, src: 14 };
 
@@ -820,7 +820,8 @@ function detailHtml (it) {
   const acts = [
     l.tel ? `<a class="tel" href="tel:${esc(l.tel)}">☎️ 전화</a>` : '',
     `<a class="naver" href="${l.naver}" target="_blank" rel="noopener">네이버 지도</a>`,
-    `<a class="kakao" href="${l.kakaoTo}" target="_blank" rel="noopener">카카오 길찾기</a>`
+    `<a class="kakao" href="${l.kakaoTo}" target="_blank" rel="noopener">카카오 길찾기</a>`,
+    `<button class="share" type="button" data-share>🔗 공유</button>`
   ].join('');
   const geoLink = `https://map.kakao.com/link/map/${encodeURIComponent(it.name)},${it.lat},${it.lng}`;
 
@@ -851,6 +852,7 @@ function regionName (code) {
 
 function select (it, opts) {
   state.selected = it;
+  setUrlPlace(it);
   [...$('list').querySelectorAll('.card')].forEach(el => el.classList.remove('sel'));
   const idx = state.visible.indexOf(it);
   if (idx >= 0) {
@@ -884,7 +886,80 @@ function closeDetail () {
   $('detail').classList.remove('open');
   $('detail').setAttribute('aria-hidden', 'true');
   state.selected = null;
+  setUrlPlace(null);
   [...$('list').querySelectorAll('.card')].forEach(el => el.classList.remove('sel'));
+}
+
+/* ---------- 장소 공유 링크 (?p=지역|위도|경도) ---------- */
+function placeToken (it) {
+  return `${it.region}|${Number(it.lat).toFixed(5)}|${Number(it.lng).toFixed(5)}`;
+}
+function setUrlPlace (it) {
+  try {
+    const u = new URL(location.href);
+    if (it) u.searchParams.set('p', placeToken(it));
+    else u.searchParams.delete('p');
+    history.replaceState(null, '', u);
+  } catch (e) {}
+}
+function parseUrlPlace () {
+  try {
+    const v = new URL(location.href).searchParams.get('p');
+    if (!v) return null;
+    const [region, lat, lng] = v.split('|');
+    if (!region || !isFinite(+lat) || !isFinite(+lng)) return null;
+    return { region, lat: +lat, lng: +lng };
+  } catch (e) { return null; }
+}
+function toast (msg) {
+  let el = $('toast');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'toast';
+    el.className = 'toast';
+    el.setAttribute('role', 'status');
+    document.body.appendChild(el);
+  }
+  el.textContent = msg;
+  el.classList.add('on');
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.classList.remove('on'), 2200);
+}
+async function shareCurrent () {
+  const it = state.selected;
+  if (!it) return;
+  const url = location.href;
+  try {
+    if (navigator.share) {
+      await navigator.share({ title: `${it.name} — 함께가개`, text: `${it.name} · ${it.addr || ''}`.trim(), url });
+      return;
+    }
+  } catch (e) { if (e && e.name === 'AbortError') return; }
+  try {
+    await navigator.clipboard.writeText(url);
+    toast('장소 링크를 복사했어요');
+  } catch (e) {
+    toast('주소창의 링크를 복사해 주세요');
+  }
+}
+async function openPlaceFromUrl () {
+  const p = parseUrlPlace();
+  if (!p || !state.index.regions.some(r => r.code === p.region)) return false;
+  state.region = p.region;
+  state.regionPicked = true;
+  $('region').value = p.region;
+  state.sgKey = null;
+  state.fitPending = false;
+  const items = await itemsForRegion(p.region).catch(() => []);
+  let best = null, bestD = 1e9;
+  items.forEach(it => {
+    const d = haversine(p.lat, p.lng, it.lat, it.lng);
+    if (d < bestD) { bestD = d; best = it; }
+  });
+  if (!best || bestD > 0.12) { state.fitPending = true; refresh(); return false; }
+  render(items);
+  select(best);
+  return true;
 }
 
 /* ---------- 렌더 ---------- */
@@ -1010,6 +1085,7 @@ function bindEvents () {
   $('detailBody').addEventListener('click', e => {
     const fb = e.target.closest('[data-fav]');
     if (fb && state.selected) toggleFav(state.selected);
+    if (e.target.closest('[data-share]')) shareCurrent();
   });
 
   $('locate').addEventListener('click', () => {
@@ -1139,18 +1215,26 @@ async function boot () {
       }
     });
     setTimeout(() => {
-      if (!mapReady) {
-        showMapMsg(`<div><b>카카오맵을 불러오는 중이에요…</b>
-          잠시 뒤에도 지도가 보이지 않으면 JavaScript 키의 도메인 등록(<code>${esc(location.origin)}</code>)을 확인해 주세요.<br>
-          목록과 상세 정보는 그대로 쓸 수 있어요.</div>`);
+      if (!mapReady && !map) {
+        showMapMsg(`<div><b>지도를 준비하고 있어요</b>
+          네트워크가 느리면 지도가 늦게 뜰 수 있어요. 목록과 상세 정보는 그대로 쓸 수 있답니다.</div>`);
       }
     }, 5000);
+    setTimeout(() => {
+      if (!mapReady && !map) {
+        showMapMsg(`<div><b>지도를 불러오지 못했어요</b>
+          카카오맵 스크립트가 차단됐거나 힘든 상태예요. 목록과 상세 정보는 그대로 쓸 수 있어요.<br>
+          <code>dapi.kakao.com</code> 접속 상태와 JavaScript 키의 도메인 등록(<code>${esc(location.origin)}</code>)을 확인해주세요.</div>`);
+      }
+    }, 12000);
   }
 
-  state.region = 'seoul';
-  state.regionPicked = false;
-  $('region').value = 'seoul';
-  refresh();
+  if (!(await openPlaceFromUrl())) {
+    state.region = 'seoul';
+    state.regionPicked = false;
+    $('region').value = 'seoul';
+    refresh();
+  }
 
   setTimeout(() => {
     if (map) map.relayout();
