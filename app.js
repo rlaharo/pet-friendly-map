@@ -24,7 +24,7 @@ const CAT_ORDER = ['hp', 'ph', 'cafe', 'food', 'park', 'stay', 'tour', 'culture'
 const F = { name: 0, cat: 1, detail: 2, lat: 3, lng: 4, addr: 5, sigungu: 6,
             tel: 7, hours: 8, closed: 9, parking: 10, indoor: 11, outdoor: 12,
             maxSize: 13, extraFee: 14, limits: 15, updated: 16, dong: 17 };
-const DATA_VER = '20261218j';
+const DATA_VER = '20261218k';
 const P = { name: 0, kind: 1, lat: 2, lng: 3, addr: 4, sigungu: 5, dong: 6,
             area: 7, fac: 8, tel: 9, hours: 10, fee: 11, note: 12, updated: 13, src: 14 };
 
@@ -180,8 +180,9 @@ function foodItem (r, code) {
   const o = {
     name: r[0], kind: r[1] || '', addr: r[2] || '', lat: r[3], lng: r[4],
     dong: r[5] || '', road: r[6] || '', sigungu: sigunguOf(r[2]),
-    cat: 'food', detail: r[1] || '', tel: '', hours: '', closed: '', parking: '',
-    indoor: '', outdoor: '', maxSize: '', extraFee: '', limits: '', updated: '',
+    cat: 'food', detail: r[1] || '', tel: r[13] || '', hours: r[7] || '', closed: '',
+    parking: r[8] || '', indoor: r[9] || '', outdoor: r[10] || '',
+    maxSize: r[11] || '', extraFee: r[12] || '', limits: '', updated: '',
     src: 'food', region: code
   };
   o._q = (o.name + o.addr + o.dong + ' 동반식당 음식점 식당 ' + (o.kind || '')).replace(/\s/g, '').toLowerCase();
