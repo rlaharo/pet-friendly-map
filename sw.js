@@ -1,7 +1,7 @@
 /* 함께가개 서비스워커 — 홈 화면 추가(PWA)와 느린 회선 대비용 최소 캐시.
    원칙: 항상 네트워크 우선. 성공한 같은 출처 GET 응답만 캐시해 두고,
    오프라인·실패 때만 캐시로 대신한다. 카카오 SDK·Supabase 등 외부 요청은 건드리지 않는다. */
-const CACHE = 'hk-shell-v20261218n';
+const CACHE = 'hk-shell-v20261218o';
 const MAX_ENTRIES = 80;
 
 self.addEventListener('install', () => {

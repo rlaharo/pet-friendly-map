@@ -24,7 +24,7 @@ const CAT_ORDER = ['hp', 'ph', 'cafe', 'food', 'park', 'stay', 'tour', 'culture'
 const F = { name: 0, cat: 1, detail: 2, lat: 3, lng: 4, addr: 5, sigungu: 6,
             tel: 7, hours: 8, closed: 9, parking: 10, indoor: 11, outdoor: 12,
             maxSize: 13, extraFee: 14, limits: 15, updated: 16, dong: 17 };
-const DATA_VER = '20261218n';
+const DATA_VER = '20261218o';
 const P = { name: 0, kind: 1, lat: 2, lng: 3, addr: 4, sigungu: 5, dong: 6,
             area: 7, fac: 8, tel: 9, hours: 10, fee: 11, note: 12, updated: 13, src: 14 };
 
@@ -1115,7 +1115,7 @@ function detailHtml (it) {
     <h2>${esc(it.name)}</h2>
     <div class="d-badges">
       ${badgeHtml(it)}
-      ${it._d != null ? `<span class="badge kind">📍 ${distText(it._d)}</span>` : ''}
+      ${it._d != null ? `<span class="badge kind dist">📍 ${distText(it._d)}</span>` : ''}
       ${it.region ? `<span class="badge kind">${esc(regionName(it.region))}</span>` : ''}
       ${favBtnDetail(it)}
     </div>
@@ -1134,6 +1134,22 @@ function regionName (code) {
   if (r) return r.name;
   const f = state.foodIndex && state.foodIndex.regions.find(x => x.code === code);
   return f ? f.name : code;
+}
+
+/* 상세 창의 거리 배지: 지도 준비 뒤 거리를 계산해 늦게 열린 상세에도 거리를 붙인다 */
+function syncDetailDist () {
+  const box = $('detailBody').querySelector('.d-badges');
+  if (!box) return;
+  const it = state.selected;
+  let el = box.querySelector('.badge.dist');
+  if (!it || it._d == null) { if (el) el.remove(); return; }
+  if (!el) {
+    el = document.createElement('span');
+    el.className = 'badge kind dist';
+    const regionBadge = [...box.querySelectorAll('.badge.kind')].find(b => !b.classList.contains('dist'));
+    box.insertBefore(el, regionBadge || box.querySelector('.detail-fav') || null);
+  }
+  el.textContent = `📍 ${distText(it._d)}`;
 }
 
 function select (it, opts) {
@@ -1285,6 +1301,7 @@ function render (items) {
   }
   state.visible = list;
   drawMarkers(list);
+  syncDetailDist();
 
   $('shown').textContent = countLabel(list.length);
   $('sheetCount').textContent = list.length.toLocaleString();
