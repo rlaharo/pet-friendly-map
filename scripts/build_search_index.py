@@ -12,10 +12,21 @@ DATA = os.path.join(os.path.dirname(HERE), 'data')
 idx = json.load(open(os.path.join(DATA, 'index.json'), encoding='utf-8'))
 codes = [r['code'] for r in idx['regions']]
 
+PROV = ('특별시', '광역시', '특별자치시', '특별자치도', '도')
+
+
+def addr_core(addr):
+    """주소에서 시·도와 시·군·구 첫 토큰을 덜어낸 나머지 (도로명·번지 중심)"""
+    toks = str(addr or '').split()
+    if toks and (toks[0].endswith(PROV) or toks[0] in ('서울', '부산', '대구', '인천', '광주', '대전', '울산', '세종', '경기', '강원', '충북', '충남', '전북', '전남', '경북', '경남', '제주')):
+        toks = toks[1:]
+    return ' '.join(toks)
+
+
 rows = []
 for c in codes:
     for x in json.load(open(os.path.join(DATA, f'{c}.json'), encoding='utf-8')):
-        rows.append([x[0], c, x[1], x[6] or '', x[17] or '', x[5] or ''])
+        rows.append([x[0], c, x[1], x[6] or '', x[17] or '', addr_core(x[5])])
     fp = os.path.join(DATA, 'food', f'{c}.json')
     if os.path.exists(fp):
         for x in json.load(open(fp, encoding='utf-8')):
@@ -23,13 +34,13 @@ for c in codes:
             toks = str(x[2]).split()
             if len(toks) > 1:
                 sg = toks[1]
-            rows.append([x[0], c, 'food', sg, x[5] or '', x[2] or ''])
+            rows.append([x[0], c, 'food', sg, x[5] or '', addr_core(x[2])])
     pp = os.path.join(DATA, 'park', f'{c}.json')
     if os.path.exists(pp):
         for x in json.load(open(pp, encoding='utf-8')):
-            rows.append([x[0], c, 'park', x[5] or '', x[6] or '', x[4] or ''])
+            rows.append([x[0], c, 'park', x[5] or '', x[6] or '', addr_core(x[4])])
 
-out = {'v': '20261218a', 'n': len(rows), 'rows': rows}
+out = {'v': '20261218f', 'n': len(rows), 'rows': rows}
 p = os.path.join(DATA, 'search.json')
 with open(p, 'w', encoding='utf-8') as f:
     json.dump(out, f, ensure_ascii=False, separators=(',', ':'))
