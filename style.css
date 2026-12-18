@@ -438,7 +438,10 @@ a { color: inherit; }
 
 /* ---------- 모바일 ---------- */
 @media (max-width: 860px) {
-  .bar { gap: 7px; padding: 7px 10px; }
+  .bar { gap: 7px; padding: 7px 10px; flex-wrap: wrap; row-gap: 7px; }
+  .brand { margin-right: auto; }
+  .search { order: 10; flex: 1 0 100%; max-width: none; }
+  .search input { padding: 10px 34px 10px 30px; }
   .brand-tx small { display: none; }
   .brand-tx b { font-size: 15.5px; }
   .brand-paw { font-size: 19px; }
