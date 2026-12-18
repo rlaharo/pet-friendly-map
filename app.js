@@ -24,7 +24,7 @@ const CAT_ORDER = ['hp', 'ph', 'cafe', 'food', 'park', 'stay', 'tour', 'culture'
 const F = { name: 0, cat: 1, detail: 2, lat: 3, lng: 4, addr: 5, sigungu: 6,
             tel: 7, hours: 8, closed: 9, parking: 10, indoor: 11, outdoor: 12,
             maxSize: 13, extraFee: 14, limits: 15, updated: 16, dong: 17 };
-const DATA_VER = '20261218k';
+const DATA_VER = '20261218l';
 const P = { name: 0, kind: 1, lat: 2, lng: 3, addr: 4, sigungu: 5, dong: 6,
             area: 7, fac: 8, tel: 9, hours: 10, fee: 11, note: 12, updated: 13, src: 14 };
 
@@ -948,6 +948,8 @@ async function openPlaceFromUrl () {
   if (!p || !state.index.regions.some(r => r.code === p.region)) return false;
   state.region = p.region;
   state.regionPicked = true;
+  state.sigungu = '';
+  $('sigungu').value = '';
   $('region').value = p.region;
   state.sgKey = null;
   state.fitPending = false;
