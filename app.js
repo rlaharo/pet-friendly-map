@@ -24,7 +24,7 @@ const CAT_ORDER = ['hp', 'ph', 'cafe', 'food', 'park', 'stay', 'tour', 'culture'
 const F = { name: 0, cat: 1, detail: 2, lat: 3, lng: 4, addr: 5, sigungu: 6,
             tel: 7, hours: 8, closed: 9, parking: 10, indoor: 11, outdoor: 12,
             maxSize: 13, extraFee: 14, limits: 15, updated: 16, dong: 17 };
-const DATA_VER = '20261218o';
+const DATA_VER = '20261218p';
 const P = { name: 0, kind: 1, lat: 2, lng: 3, addr: 4, sigungu: 5, dong: 6,
             area: 7, fac: 8, tel: 9, hours: 10, fee: 11, note: 12, updated: 13, src: 14 };
 
@@ -378,6 +378,10 @@ async function rescanCurrentView () {
   state.mapFilter = box;
   state.mapCodes = codes;
   state.fitPending = false;
+  /* 지도 안 결과는 여러 시·도에 걸칠 수 있으니 시·도 드롭다운은 '전국'으로 보여 준다 */
+  state.region = '';
+  state.regionPicked = true;
+  if ($('region')) $('region').value = '';
   state.sigungu = '';
   state.sgKey = null;
   if ($('sigungu')) $('sigungu').value = '';
@@ -540,7 +544,7 @@ async function currentItems (isCurrent) {
     return allItems(allProgress);
   }
   /* 검색어만 입력한 경우(지역 필터를 고르지 않음): 색인으로 해당 시도만 받아온다 */
-  if (state.q && !state.regionPicked) {
+  if (state.q && (!state.regionPicked || !state.region)) {
     /* 한 글자는 전국 어디에나 걸려 5MB를 받게 되므로 두 글자부터 찾는다 */
     if (state.q.length < 2) return [];
     if (live()) $('shown').innerHTML = `<span class="loading"></span> 전국에서 찾는 중…`;
@@ -1283,9 +1287,10 @@ function countLabel (n) {
 function render (items) {
   state.lastItems = items;
   const nationwide = (state.q && !state.regionPicked) || state.favOnly;
-  syncSigungu(items, !nationwide);
   let list = items.filter(matches);
   if (state.mapFilter) list = list.filter(it => inBounds(it, state.mapFilter));
+  /* 지도 안 결과에서는 시·군·구 목록도 지금 보이는 곳 기준으로 보여 준다 */
+  syncSigungu(state.mapFilter ? list : items, !nationwide);
 
   /* 거리 계산: 내 위치가 있으면 내 위치, 없으면 지도 중심 기준 */
   const ref = distOrigin();
@@ -1362,7 +1367,8 @@ function bindEvents () {
     state.sigungu = e.target.value;
     state.regionPicked = true;
     setFavOnly(false);
-    clearMapFilter();
+    /* 지도 안에서 찾은 뒤 시·군·구를 좁히면 그 영역 안에서 계속 보여 준다 */
+    if (!state.mapFilter) clearMapFilter();
     state.fitPending = true;
     refresh();
   });
