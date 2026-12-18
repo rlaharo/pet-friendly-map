@@ -24,7 +24,7 @@ const CAT_ORDER = ['hp', 'ph', 'cafe', 'food', 'park', 'stay', 'tour', 'culture'
 const F = { name: 0, cat: 1, detail: 2, lat: 3, lng: 4, addr: 5, sigungu: 6,
             tel: 7, hours: 8, closed: 9, parking: 10, indoor: 11, outdoor: 12,
             maxSize: 13, extraFee: 14, limits: 15, updated: 16, dong: 17 };
-const DATA_VER = '20261218m';
+const DATA_VER = '20261218n';
 const P = { name: 0, kind: 1, lat: 2, lng: 3, addr: 4, sigungu: 5, dong: 6,
             area: 7, fac: 8, tel: 9, hours: 10, fee: 11, note: 12, updated: 13, src: 14 };
 
@@ -1545,7 +1545,8 @@ async function boot () {
       if (mapReady) {
         $('mapMsg').hidden = true;
         requestAnimationFrame(() => {
-          fitCurrent();
+          /* 공유 딥링크(?p=)로 이미 장소를 열어 둔 경우에는 그 장소를 그대로 두고 지역 전체로 맞추지 않는다 */
+          if (!state.selected) fitCurrent();
           state.fitPending = false;
           /* 지도 중심이 정해진 뒤 거리·정렬을 한 번 더 계산해 카드에 거리를 보여 준다 */
           if (state.lastItems) render(state.lastItems);
