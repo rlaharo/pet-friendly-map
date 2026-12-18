@@ -24,7 +24,7 @@ const CAT_ORDER = ['hp', 'ph', 'cafe', 'food', 'park', 'stay', 'tour', 'culture'
 const F = { name: 0, cat: 1, detail: 2, lat: 3, lng: 4, addr: 5, sigungu: 6,
             tel: 7, hours: 8, closed: 9, parking: 10, indoor: 11, outdoor: 12,
             maxSize: 13, extraFee: 14, limits: 15, updated: 16, dong: 17 };
-const DATA_VER = '20261217u';
+const DATA_VER = '20261218a';
 const P = { name: 0, kind: 1, lat: 2, lng: 3, addr: 4, sigungu: 5, dong: 6,
             area: 7, fac: 8, tel: 9, hours: 10, fee: 11, note: 12, updated: 13, src: 14 };
 
@@ -48,10 +48,52 @@ const state = {
   index: null, foodIndex: null, parkIndex: null,
   itemCache: new Map(), allItems: null,
   region: '', sigungu: '', sgKey: null, cat: '', q: '',
+  regionPicked: false, favOnly: false,
   extraRegions: [],
   origin: null, fitPending: true,
   visible: [], selected: null, loading: 0
 };
+
+/* ---------- 즐겨찾기 (localStorage) ---------- */
+const FAV_KEY = 'hk_fav_v1';
+let favSet = loadFav();
+function loadFav () {
+  try {
+    const a = JSON.parse(localStorage.getItem(FAV_KEY) || '[]');
+    return new Set(Array.isArray(a) ? a : []);
+  } catch (e) { return new Set(); }
+}
+function saveFav () {
+  try { localStorage.setItem(FAV_KEY, JSON.stringify([...favSet])); } catch (e) {}
+}
+function favId (it) { return `${it.name}|${Number(it.lat).toFixed(5)}|${Number(it.lng).toFixed(5)}`; }
+function isFav (it) { return favSet.has(favId(it)); }
+function updateFavCount () {
+  const el = $('favCount');
+  if (el) el.textContent = favSet.size ? favSet.size.toLocaleString() : '';
+}
+function toggleFav (it) {
+  const k = favId(it);
+  if (favSet.has(k)) favSet.delete(k); else favSet.add(k);
+  saveFav();
+  document.querySelectorAll('[data-fav]').forEach(b => {
+    if (b.dataset.fav !== k) return;
+    const on = favSet.has(k);
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', String(on));
+    if (b.classList.contains('detail-fav')) b.textContent = on ? '★ 즐겨찾기' : '☆ 즐겨찾기';
+  });
+  updateFavCount();
+  if (state.favOnly) refresh();
+}
+function favBtnCard (it) {
+  const on = isFav(it);
+  return `<button class="card-fav${on ? ' on' : ''}" type="button" data-fav="${esc(favId(it))}" aria-pressed="${on}" aria-label="즐겨찾기" title="즐겨찾기">${on ? '★' : '☆'}</button>`;
+}
+function favBtnDetail (it) {
+  const on = isFav(it);
+  return `<button class="fav-btn detail-fav${on ? ' on' : ''}" type="button" data-fav="${esc(favId(it))}" aria-pressed="${on}">${on ? '★ 즐겨찾기' : '☆ 즐겨찾기'}</button>`;
+}
 
 /* ---------- 도우미 ---------- */
 function esc (v) {
@@ -114,7 +156,7 @@ function cultureItem (r, code) {
     limits: r[F.limits] || '', updated: r[F.updated] || '',
     src: 'culture', region: code
   };
-  o._q = (o.name + o.addr + o.dong).replace(/\s/g, '').toLowerCase();
+  o._q = (o.name + o.addr + o.dong + ' ' + ((CATS[o.cat] || {}).name || '') + ' ' + o.detail).replace(/\s/g, '').toLowerCase();
   return o;
 }
 function parkItem (r, code) {
@@ -129,7 +171,7 @@ function parkItem (r, code) {
     area: r[P.area] || '', fac, updated: r[P.updated] || '',
     src: r[P.src] || 'park', region: code
   };
-  o._q = (o.name + o.addr + o.dong).replace(/\s/g, '').toLowerCase();
+  o._q = (o.name + o.addr + o.dong + ' 산책 공원 ' + o.detail + ' ' + fac).replace(/\s/g, '').toLowerCase();
   return o;
 }
 function foodItem (r, code) {
@@ -140,7 +182,7 @@ function foodItem (r, code) {
     indoor: '', outdoor: '', maxSize: '', extraFee: '', limits: '', updated: '',
     src: 'food', region: code
   };
-  o._q = (o.name + o.addr + o.dong).replace(/\s/g, '').toLowerCase();
+  o._q = (o.name + o.addr + o.dong + ' 동반식당 음식점 식당 ' + (o.kind || '')).replace(/\s/g, '').toLowerCase();
   return o;
 }
 function itemIcon (item) {
@@ -228,7 +270,13 @@ function trimmedBounds (list, trim) {
 function fitCurrent () {
   if (!map) return;
   const pad = mapPadding();
-  if (state.sigungu && state.visible.length) {
+  const nationwide = (state.q && !state.regionPicked) || state.favOnly;
+  if ((state.sigungu || nationwide) && state.visible.length) {
+    if (state.visible.length === 1) {
+      map.setLevel(5);
+      map.panTo(new kakao.maps.LatLng(state.visible[0].lat, state.visible[0].lng));
+      return;
+    }
     map.setBounds(trimmedBounds(state.visible, 0.002), pad[0], pad[1], pad[2], pad[3]);
     return;
   }
@@ -300,14 +348,27 @@ async function loadIndex () {
     b.innerHTML = `${itemIcon({ cat: key, src: key === 'food' ? 'food' : 'culture' })} ${esc(CATS[key].name)}`;
     box.appendChild(b);
   });
+  const fav = document.createElement('button');
+  fav.type = 'button';
+  fav.id = 'favChip';
+  fav.className = 'chip fav';
+  fav.setAttribute('aria-pressed', 'false');
+  fav.innerHTML = `⭐ 즐겨찾기 <span id="favCount"></span>`;
+  box.appendChild(fav);
+  updateFavCount();
+
+  state.foodCodes = new Set(((state.foodIndex && state.foodIndex.regions) || []).map(r => r.code));
+  state.parkCodes = new Set(((state.parkIndex && state.parkIndex.regions) || []).map(r => r.code));
 }
 
 async function itemsForRegion (code) {
   if (state.itemCache.has(code)) return state.itemCache.get(code);
+  const hasFood = !state.foodCodes || state.foodCodes.has(code);
+  const hasPark = !state.parkCodes || state.parkCodes.has(code);
   const [cul, food, park] = await Promise.all([
     fetch(`data/${code}.json?v=${DATA_VER}`).then(r => r.json()).catch(() => []),
-    fetch(`data/food/${code}.json?v=${DATA_VER}`).then(r => r.json()).catch(() => []),
-    fetch(`data/park/${code}.json?v=${DATA_VER}`).then(r => r.json()).catch(() => [])
+    hasFood ? fetch(`data/food/${code}.json?v=${DATA_VER}`).then(r => r.json()).catch(() => []) : Promise.resolve([]),
+    hasPark ? fetch(`data/park/${code}.json?v=${DATA_VER}`).then(r => r.json()).catch(() => []) : Promise.resolve([])
   ]);
   const items = cul.map(r => cultureItem(r, code))
     .concat(food.map(r => foodItem(r, code)))
@@ -330,6 +391,10 @@ async function allItems (progress) {
 }
 
 async function currentItems () {
+  const allProgress = (i, n) => { $('shown').innerHTML = `<span class="loading"></span> 전국 데이터 ${i}/${n}`; };
+  /* 검색어만 입력한 경우(지역 필터를 고르지 않음)·즐겨찾기 보기는 전국을 대상으로 찾는다 */
+  if (state.favOnly) return allItems(allProgress);
+  if (state.q && !state.regionPicked) return allItems(allProgress);
   if (state.region) {
     const extra = state.origin ? state.extraRegions.filter(c => c !== state.region) : [];
     if (!extra.length) return itemsForRegion(state.region);
@@ -343,6 +408,16 @@ async function currentItems () {
   return allItems((i, n) => {
     $('shown').innerHTML = `<span class="loading"></span> 전국 데이터 ${i}/${n}`;
   });
+}
+function searchAllNationwide () {
+  state.region = '';
+  state.regionPicked = true;
+  state.sigungu = '';
+  state.sgKey = null;
+  $('region').value = '';
+  $('sigungu').value = '';
+  state.fitPending = true;
+  refresh();
 }
 
 /* ---------- 내 위치 → 시·도 판별 ---------- */
@@ -411,14 +486,14 @@ async function nearestRegionByPlace (lat, lng, codes) {
 }
 
 /* ---------- 시/군/구 ---------- */
-function syncSigungu (items) {
-  const key = `${state.region}`;
+function syncSigungu (items, scoped) {
+  const key = `${state.region}|${scoped ? 1 : 0}`;
   if (state.sgKey === key) return;
   state.sgKey = key;
   const sel = $('sigungu');
   if (!sel) return;
   const counts = new Map();
-  if (state.region) {
+  if (scoped && state.region) {
     items.forEach(it => { if (it.sigungu) counts.set(it.sigungu, (counts.get(it.sigungu) || 0) + 1); });
   }
   const names = [...counts.keys()].sort((a, b) => a.localeCompare(b, 'ko'));
@@ -440,7 +515,7 @@ function syncSigungu (items) {
   sel.value = state.sigungu;
   sel.disabled = names.length === 0;
   sel.title = sel.disabled
-    ? (state.region ? '이 지역은 시/군/구 구분이 없어요' : '시도를 먼저 고르면 시/군/구를 고를 수 있어요')
+    ? (scoped ? (state.region ? '이 지역은 시/군/구 구분이 없어요' : '시도를 먼저 고르면 시/군/구를 고를 수 있어요') : '전국 검색·즐겨찾기 보기 중에는 시·군·구 필터를 쓸 수 없어요')
     : '';
 }
 
@@ -448,8 +523,31 @@ function syncSigungu (items) {
 function matches (it) {
   if (state.sigungu && it.sigungu !== state.sigungu) return false;
   if (state.cat && it.cat !== state.cat) return false;
+  if (state.favOnly && !isFav(it)) return false;
   if (state.q && !it._q.includes(state.q)) return false;
   return true;
+}
+function resetFilters () {
+  state.q = ''; $('q').value = ''; $('qClear').hidden = true;
+  state.cat = '';
+  [...$('cats').children].forEach(c => {
+    if (c.id === 'favChip') return;
+    c.classList.toggle('on', (c.dataset.cat || '') === '');
+  });
+  state.favOnly = false;
+  const fc = $('favChip');
+  if (fc) { fc.classList.remove('on'); fc.setAttribute('aria-pressed', 'false'); }
+  state.sigungu = ''; $('sigungu').value = '';
+  state.region = 'seoul'; state.regionPicked = false; $('region').value = 'seoul';
+  state.origin = null; state.extraRegions = [];
+  state.sgKey = null; state.fitPending = true;
+  closeDetail();
+  refresh();
+}
+function updateResetBtn () {
+  const btn = $('resetFilters');
+  if (!btn) return;
+  btn.hidden = !(state.q || state.cat || state.favOnly || state.sigungu || state.regionPicked);
 }
 
 /* ---------- 목록 ---------- */
@@ -507,6 +605,7 @@ function cardHtml (it, i) {
       <span class="dot" style="background:${c.color}"></span>
       <span class="name">${esc(it.name)}</span>
       ${badgeHtml(it, true)}
+      ${favBtnCard(it)}
     </div>
     <div class="card-sub">${sub}</div>
     ${meta}
@@ -520,7 +619,18 @@ function renderList (list) {
   const ul = $('list');
   const max = 200;
   if (!list.length) {
-    ul.innerHTML = `<li class="empty"><b>조건에 맞는 곳이 없어요</b>지역을 넓히거나 검색어를 지워 보세요.</li>`;
+    const nationwide = (state.q && !state.regionPicked) || state.favOnly;
+    const hint = state.favOnly && !state.q && !state.cat
+      ? '아직 즐겨찾기한 곳이 없어요. 목록이나 상세의 ☆ 단추를 누르면 여기에 모여요.'
+      : nationwide
+        ? '전국에서 찾아봤지만 결과가 없어요. 검색어 철자를 확인하거나 다른 검색어로 찾아보세요.'
+        : '지역을 넓히거나 검색어를 지워 보세요.';
+    ul.innerHTML = `<li class="empty"><b>조건에 맞는 곳이 없어요</b>
+      <span class="empty-sub">${hint}</span>
+      <span class="empty-acts">
+        ${state.q && state.regionPicked && state.region ? '<button type="button" class="empty-btn" data-search-all>전국에서 찾기</button>' : ''}
+        <button type="button" class="empty-btn primary" data-reset>검색·필터 초기화</button>
+      </span></li>`;
     return;
   }
   ul.innerHTML = list.slice(0, max).map(cardHtml).join('') +
@@ -529,7 +639,9 @@ function renderList (list) {
 
 function renderNote () {
   const medicalCat = state.cat === 'hp' || state.cat === 'ph';
-  $('listNote').innerHTML = state.cat === 'food'
+  const allBtn = state.q && state.regionPicked && state.region
+    ? ` · <button class="linkish" type="button" data-search-all>전국에서 찾기</button>` : '';
+  $('listNote').innerHTML = (state.cat === 'food'
     ? `<span class="badge ok">${NOTICE.food}</span> ${NOTICE.foodList}`
     : state.cat === 'park'
       ? `📅 ${parkBasis()} 공공데이터 기준 · ${NOTICE.park}`
@@ -537,7 +649,7 @@ function renderNote () {
         ? `📅 공공데이터 기준 · ${NOTICE.medical}`
         : state.cat
           ? `📅 공공데이터 기준 · ${NOTICE.culture}`
-          : `📅 공공데이터 기준 · ${NOTICE.culture} · <span class="badge ok">${NOTICE.food}</span> 표시`;
+          : `📅 공공데이터 기준 · ${NOTICE.culture} · <span class="badge ok">${NOTICE.food}</span> 표시`) + allBtn;
 }
 function parkBasis () {
   return (state.parkIndex && state.parkIndex.basis) || '공공데이터';
@@ -626,6 +738,7 @@ function detailHtml (it) {
       ${badgeHtml(it)}
       ${it._d != null ? `<span class="badge kind">📍 ${distText(it._d)}</span>` : ''}
       ${it.region ? `<span class="badge kind">${esc(regionName(it.region))}</span>` : ''}
+      ${favBtnDetail(it)}
     </div>
     <div class="d-acts">${acts}</div>
     <dl class="d-rows">${rows.join('') || rowHtml('📍 주소', esc(it.addr || '-'))}</dl>
@@ -683,7 +796,8 @@ function closeDetail () {
 
 /* ---------- 렌더 ---------- */
 function render (items) {
-  syncSigungu(items);
+  const nationwide = (state.q && !state.regionPicked) || state.favOnly;
+  syncSigungu(items, !nationwide);
   const list = items.filter(matches);
   if (state.origin) {
     list.forEach(it => { it._d = haversine(state.origin.lat, state.origin.lng, it.lat, it.lng); });
@@ -695,12 +809,15 @@ function render (items) {
   drawMarkers(list);
 
   const label = state.sigungu ? `${state.sigungu} · `
+    : state.favOnly ? '즐겨찾기 · '
+    : state.q && !state.regionPicked ? '전국 검색 · '
     : state.origin ? '내 주변 · '
     : state.region ? `${regionName(state.region)} · ` : '전국 · ';
   $('shown').textContent = `${label}${list.length.toLocaleString()}곳`;
   $('sheetCount').textContent = list.length.toLocaleString();
   renderNote();
   renderList(list);
+  updateResetBtn();
 
   if (state.fitPending) {
     state.fitPending = false;
@@ -724,6 +841,7 @@ function refresh () {
 function bindEvents () {
   $('region').addEventListener('change', e => {
     state.region = e.target.value;
+    state.regionPicked = true;
     state.sigungu = '';
     state.origin = null;
     state.extraRegions = [];
@@ -735,6 +853,7 @@ function bindEvents () {
 
   $('sigungu').addEventListener('change', e => {
     state.sigungu = e.target.value;
+    state.regionPicked = true;
     state.fitPending = true;
     refresh();
   });
@@ -742,8 +861,16 @@ function bindEvents () {
   $('cats').addEventListener('click', e => {
     const b = e.target.closest('.chip');
     if (!b) return;
+    if (b.id === 'favChip') {
+      state.favOnly = !state.favOnly;
+      b.classList.toggle('on', state.favOnly);
+      b.setAttribute('aria-pressed', String(state.favOnly));
+      state.fitPending = true;
+      refresh();
+      return;
+    }
     state.cat = b.dataset.cat;
-    [...$('cats').children].forEach(c => c.classList.toggle('on', c === b));
+    [...$('cats').children].forEach(c => { if (c.id !== 'favChip') c.classList.toggle('on', c === b); });
     refresh();
   });
 
@@ -751,9 +878,12 @@ function bindEvents () {
   $('q').addEventListener('input', e => {
     const v = e.target.value;
     $('qClear').hidden = !v;
+    /* 기본(서울) 화면에서 검색어를 넣으면 전국 검색으로 전환 — 드롭다운 표시도 '전국'으로 */
+    if (!state.regionPicked) $('region').value = v.trim() ? '' : state.region;
     clearTimeout(qt);
     qt = setTimeout(() => {
       state.q = v.replace(/\s/g, '').toLowerCase();
+      state.fitPending = true;
       refresh();
     }, 180);
   });
@@ -761,8 +891,18 @@ function bindEvents () {
     $('q').value = '';
     $('qClear').hidden = true;
     state.q = '';
+    if (!state.regionPicked) $('region').value = state.region;
+    state.fitPending = true;
     $('q').focus();
     refresh();
+  });
+  $('resetFilters').addEventListener('click', resetFilters);
+  $('listNote').addEventListener('click', e => {
+    if (e.target.closest('[data-search-all]')) searchAllNationwide();
+  });
+  $('detailBody').addEventListener('click', e => {
+    const fb = e.target.closest('[data-fav]');
+    if (fb && state.selected) toggleFav(state.selected);
   });
 
   $('locate').addEventListener('click', () => {
@@ -793,6 +933,7 @@ function bindEvents () {
       }
       if (!exact) exact = codes[0];
       state.region = exact;
+      state.regionPicked = true;
       /* 경계 지역: 바로 옆 시·도도 함께 로드해 주변 장소가 끊기지 않게 */
       state.extraRegions = codes.filter(c => c !== exact);
       state.sigungu = '';
@@ -814,6 +955,16 @@ function bindEvents () {
   });
 
   $('list').addEventListener('click', e => {
+    if (e.target.closest('[data-reset]')) { resetFilters(); return; }
+    if (e.target.closest('[data-search-all]')) { searchAllNationwide(); return; }
+    const fb = e.target.closest('[data-fav]');
+    if (fb) {
+      e.stopPropagation();
+      const card = fb.closest('.card');
+      const it = card ? state.visible[+card.dataset.i] : null;
+      if (it) toggleFav(it);
+      return;
+    }
     const a = e.target.closest('a');
     if (a) { e.stopPropagation(); return; }
     const li = e.target.closest('.card');
@@ -890,6 +1041,7 @@ async function boot () {
   }
 
   state.region = 'seoul';
+  state.regionPicked = false;
   $('region').value = 'seoul';
   refresh();
 

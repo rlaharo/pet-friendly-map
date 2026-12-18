@@ -158,6 +158,16 @@ a { color: inherit; }
 .chip.parkchip { background: #e9f8f0; color: #0f7d52; }
 .chip.parkchip:hover { background: #d9f2e5; }
 .chip.parkchip.on { background: var(--brand-dark); color: #fff; border-color: var(--brand-dark); }
+.chip.fav { background: #fff8e8; color: #8a5a0b; border-color: #f4e0ad; }
+.chip.fav:hover { background: #fdf3d9; }
+.chip.fav.on { background: #b4730c; color: #fff; border-color: #b4730c; }
+.reset-chip {
+  flex: 0 0 auto; padding: 6px 10px; font-size: 12px; font-weight: 700;
+  color: var(--ink-2); background: #fff; border: 1px solid var(--line);
+  border-radius: 999px; cursor: pointer; white-space: nowrap;
+}
+.reset-chip:hover { background: #f2faf5; border-color: #c8e8d6; }
+.reset-chip[hidden] { display: none; }
 .count { flex: 0 0 auto; font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap; }
 
 /* ---------- 지도 ---------- */
@@ -248,6 +258,21 @@ a { color: inherit; }
   font-size: 14px; font-weight: 700; letter-spacing: -.02em;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+.card-fav {
+  flex: 0 0 auto; border: 0; background: transparent; padding: 0 2px;
+  font-size: 15px; line-height: 1; color: #c9c2b4; cursor: pointer;
+}
+.card-fav:hover { color: #e0a11a; }
+.card-fav.on { color: #e0a11a; }
+.fav-btn {
+  margin-left: auto; border: 1px solid var(--line); background: #fff; color: var(--ink-2);
+  font-size: 11.5px; font-weight: 700; padding: 3px 9px; border-radius: 999px; cursor: pointer;
+}
+.fav-btn.on { background: #fdf3d9; border-color: #f4e0ad; color: #8a5a0b; }
+.linkish {
+  border: 0; background: none; padding: 0; font: inherit; color: var(--brand-dark);
+  font-weight: 700; text-decoration: underline; text-underline-offset: 2px; cursor: pointer;
+}
 .card-sub { margin: 3px 0 0 14px; font-size: 11.5px; color: var(--muted); display: flex; gap: 5px; flex-wrap: wrap; }
 .card-meta { margin: 6px 0 0 14px; font-size: 12px; color: var(--ink-2); line-height: 1.45; }
 .card-meta .k { color: var(--muted); }
@@ -273,6 +298,14 @@ a { color: inherit; }
 .card-acts a:hover { background: #f5f2e9; border-color: #dcd5c6; }
 .empty { padding: 34px 18px; text-align: center; font-size: 12.5px; line-height: 1.7; color: var(--muted); }
 .empty b { display: block; font-size: 13.5px; color: var(--ink-2); margin-bottom: 4px; }
+.empty-sub { display: block; }
+.empty-acts { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; margin-top: 10px; }
+.empty-btn {
+  padding: 7px 12px; font-size: 12px; font-weight: 700; border: 1px solid var(--line);
+  background: #fff; color: var(--ink-2); border-radius: 999px; cursor: pointer;
+}
+.empty-btn.primary { background: var(--brand); border-color: var(--brand); color: #fff; }
+.empty-btn:hover { filter: brightness(.97); }
 .more { padding: 12px 14px; font-size: 11.5px; color: var(--muted); text-align: center; }
 
 .brand-foot {
@@ -283,7 +316,9 @@ a { color: inherit; }
   border-top: 1px solid var(--line-2);
 }
 .brand-foot b { color: var(--ink-2); font-weight: 700; }
-.brand-foot a { color: #a7a196; }
+.brand-foot a { color: #a7a196; text-decoration: none; }
+.brand-foot a b { color: var(--ink-2); font-weight: 700; }
+.brand-foot a:hover b { text-decoration: underline; }
 .brand-foot-fb {
   padding: 0; border: 0; background: none; font: inherit;
   font-size: 10.5px; color: #a7a196; cursor: pointer;
