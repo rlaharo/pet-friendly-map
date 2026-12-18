@@ -24,7 +24,7 @@ const CAT_ORDER = ['hp', 'ph', 'cafe', 'food', 'park', 'stay', 'tour', 'culture'
 const F = { name: 0, cat: 1, detail: 2, lat: 3, lng: 4, addr: 5, sigungu: 6,
             tel: 7, hours: 8, closed: 9, parking: 10, indoor: 11, outdoor: 12,
             maxSize: 13, extraFee: 14, limits: 15, updated: 16, dong: 17 };
-const DATA_VER = '20261218f';
+const DATA_VER = '20261218g';
 const P = { name: 0, kind: 1, lat: 2, lng: 3, addr: 4, sigungu: 5, dong: 6,
             area: 7, fac: 8, tel: 9, hours: 10, fee: 11, note: 12, updated: 13, src: 14 };
 
@@ -83,6 +83,7 @@ function toggleFav (it) {
     b.classList.toggle('on', on);
     b.setAttribute('aria-pressed', String(on));
     if (b.classList.contains('detail-fav')) b.textContent = on ? '★ 즐겨찾기' : '☆ 즐겨찾기';
+    else b.textContent = on ? '★' : '☆';
   });
   updateFavCount();
   if (state.favOnly) refresh();
@@ -424,9 +425,15 @@ async function currentItems (isCurrent) {
   const live = typeof isCurrent === 'function' ? isCurrent : () => true;
   const allProgress = (i, n) => { if (live()) $('shown').innerHTML = `<span class="loading"></span> 전국 데이터 ${i}/${n}`; };
   /* 즐겨찾기 보기: 즐겨찾기한 이름이 있는 시도만 받아온다 */
-  if (state.favOnly && !state.q) {
-    const codes = await codesForNames([...favSet].map(k => k.split('|')[0]));
-    if (codes.length && codes.length < state.index.regions.length) return loadCodes(codes);
+  if (state.favOnly) {
+    const favCodes = await codesForNames([...favSet].map(k => k.split('|')[0]));
+    if (state.q && !state.regionPicked) {
+      if (state.q.length < 2) return [];
+      const qCodes = await codesForQuery(state.q);
+      const codes = [...new Set([...favCodes, ...qCodes])];
+      return codes.length ? loadCodes(codes) : [];
+    }
+    if (favCodes.length && favCodes.length < state.index.regions.length) return loadCodes(favCodes);
     return allItems(allProgress);
   }
   /* 검색어만 입력한 경우(지역 필터를 고르지 않음): 색인으로 해당 시도만 받아온다 */
@@ -614,15 +621,18 @@ function resetFilters () {
     if (c.id === 'favChip') return;
     c.classList.toggle('on', (c.dataset.cat || '') === '');
   });
-  state.favOnly = false;
-  const fc = $('favChip');
-  if (fc) { fc.classList.remove('on'); fc.setAttribute('aria-pressed', 'false'); }
+  setFavOnly(false);
   state.sigungu = ''; $('sigungu').value = '';
   state.region = 'seoul'; state.regionPicked = false; $('region').value = 'seoul';
   state.origin = null; state.extraRegions = [];
   state.sgKey = null; state.fitPending = true;
   closeDetail();
   refresh();
+}
+function setFavOnly (on) {
+  state.favOnly = !!on;
+  const fc = $('favChip');
+  if (fc) { fc.classList.toggle('on', state.favOnly); fc.setAttribute('aria-pressed', String(state.favOnly)); }
 }
 function updateResetBtn () {
   const btn = $('resetFilters');
@@ -939,6 +949,7 @@ function bindEvents () {
   $('region').addEventListener('change', e => {
     state.region = e.target.value;
     state.regionPicked = true;
+    setFavOnly(false);
     state.sigungu = '';
     state.origin = null;
     state.extraRegions = [];
@@ -951,6 +962,7 @@ function bindEvents () {
   $('sigungu').addEventListener('change', e => {
     state.sigungu = e.target.value;
     state.regionPicked = true;
+    setFavOnly(false);
     state.fitPending = true;
     refresh();
   });
@@ -959,9 +971,7 @@ function bindEvents () {
     const b = e.target.closest('.chip');
     if (!b) return;
     if (b.id === 'favChip') {
-      state.favOnly = !state.favOnly;
-      b.classList.toggle('on', state.favOnly);
-      b.setAttribute('aria-pressed', String(state.favOnly));
+      setFavOnly(!state.favOnly);
       state.fitPending = true;
       refresh();
       return;
