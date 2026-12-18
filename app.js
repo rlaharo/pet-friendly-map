@@ -24,7 +24,7 @@ const CAT_ORDER = ['hp', 'ph', 'cafe', 'food', 'park', 'stay', 'tour', 'culture'
 const F = { name: 0, cat: 1, detail: 2, lat: 3, lng: 4, addr: 5, sigungu: 6,
             tel: 7, hours: 8, closed: 9, parking: 10, indoor: 11, outdoor: 12,
             maxSize: 13, extraFee: 14, limits: 15, updated: 16, dong: 17 };
-const DATA_VER = '20261218a';
+const DATA_VER = '20261218b';
 const P = { name: 0, kind: 1, lat: 2, lng: 3, addr: 4, sigungu: 5, dong: 6,
             area: 7, fac: 8, tel: 9, hours: 10, fee: 11, note: 12, updated: 13, src: 14 };
 
@@ -49,7 +49,7 @@ const state = {
   itemCache: new Map(), allItems: null,
   region: '', sigungu: '', sgKey: null, cat: '', q: '',
   regionPicked: false, favOnly: false,
-  searchIndex: null, searchPromise: null,
+  searchIndex: null, searchPromise: null, itemPending: null,
   extraRegions: [],
   origin: null, fitPending: true,
   visible: [], selected: null, loading: 0
@@ -379,19 +379,28 @@ async function fetchJson (url, tries) {
 
 async function itemsForRegion (code) {
   if (state.itemCache.has(code)) return state.itemCache.get(code);
-  const hasFood = !state.foodCodes || state.foodCodes.has(code);
-  const hasPark = !state.parkCodes || state.parkCodes.has(code);
-  /* 한 파일이라도 받지 못하면 캐시하지 않는다 — 일시 실패한 지역이 빈 결과로 굳어버리지 않게 */
-  const [cul, food, park] = await Promise.all([
-    fetchJson(`data/${code}.json?v=${DATA_VER}`),
-    hasFood ? fetchJson(`data/food/${code}.json?v=${DATA_VER}`).catch(() => []) : Promise.resolve([]),
-    hasPark ? fetchJson(`data/park/${code}.json?v=${DATA_VER}`).catch(() => []) : Promise.resolve([])
-  ]);
-  const items = cul.map(r => cultureItem(r, code))
-    .concat(food.map(r => foodItem(r, code)))
-    .concat(park.map(r => parkItem(r, code)));
-  state.itemCache.set(code, items);
-  return items;
+  /* 같은 지역을 동시에 두 번 받지 않게 진행 중인 요청을 재사용 */
+  if (!state.itemPending) state.itemPending = new Map();
+  if (state.itemPending.has(code)) return state.itemPending.get(code);
+  const job = (async () => {
+    const hasFood = !state.foodCodes || state.foodCodes.has(code);
+    const hasPark = !state.parkCodes || state.parkCodes.has(code);
+    /* 한 파일이라도 받지 못하면 캐시하지 않는다 — 일시 실패한 지역이 빈 결과로 굳어버리지 않게 */
+    const [cul, food, park] = await Promise.all([
+      fetchJson(`data/${code}.json?v=${DATA_VER}`),
+      hasFood ? fetchJson(`data/food/${code}.json?v=${DATA_VER}`).catch(() => []) : Promise.resolve([]),
+      hasPark ? fetchJson(`data/park/${code}.json?v=${DATA_VER}`).catch(() => []) : Promise.resolve([])
+    ]);
+    const items = cul.map(r => cultureItem(r, code))
+      .concat(food.map(r => foodItem(r, code)))
+      .concat(park.map(r => parkItem(r, code)));
+    state.itemCache.set(code, items);
+    state.itemPending.delete(code);
+    return items;
+  })();
+  state.itemPending.set(code, job);
+  job.catch(() => state.itemPending.delete(code));
+  return job;
 }
 
 async function allItems (progress) {
@@ -899,10 +908,14 @@ function render (items) {
 }
 
 let timer;
+let refreshSeq = 0;
 function refresh () {
   clearTimeout(timer);
+  const seq = ++refreshSeq;
   timer = setTimeout(async () => {
     const items = await currentItems();
+    /* 늦게 도착한 이전 요청 결과가 최신 화면을 덮어쓰지 않게 */
+    if (seq !== refreshSeq) return;
     render(items);
   }, 130);
 }
