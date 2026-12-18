@@ -24,7 +24,7 @@ const CAT_ORDER = ['hp', 'ph', 'cafe', 'food', 'park', 'stay', 'tour', 'culture'
 const F = { name: 0, cat: 1, detail: 2, lat: 3, lng: 4, addr: 5, sigungu: 6,
             tel: 7, hours: 8, closed: 9, parking: 10, indoor: 11, outdoor: 12,
             maxSize: 13, extraFee: 14, limits: 15, updated: 16, dong: 17 };
-const DATA_VER = '20261218c';
+const DATA_VER = '20261218d';
 const P = { name: 0, kind: 1, lat: 2, lng: 3, addr: 4, sigungu: 5, dong: 6,
             area: 7, fac: 8, tel: 9, hours: 10, fee: 11, note: 12, updated: 13, src: 14 };
 
@@ -420,8 +420,9 @@ async function allItems (progress) {
   return out;
 }
 
-async function currentItems () {
-  const allProgress = (i, n) => { $('shown').innerHTML = `<span class="loading"></span> 전국 데이터 ${i}/${n}`; };
+async function currentItems (isCurrent) {
+  const live = typeof isCurrent === 'function' ? isCurrent : () => true;
+  const allProgress = (i, n) => { if (live()) $('shown').innerHTML = `<span class="loading"></span> 전국 데이터 ${i}/${n}`; };
   /* 즐겨찾기 보기: 즐겨찾기한 이름이 있는 시도만 받아온다 */
   if (state.favOnly && !state.q) {
     const codes = await codesForNames([...favSet].map(k => k.split('|')[0]));
@@ -430,11 +431,9 @@ async function currentItems () {
   }
   /* 검색어만 입력한 경우(지역 필터를 고르지 않음): 색인으로 해당 시도만 받아온다 */
   if (state.q && !state.regionPicked) {
+    if (live()) $('shown').innerHTML = `<span class="loading"></span> 전국에서 찾는 중…`;
     const codes = await codesForQuery(state.q);
-    if (codes.length) {
-      if (codes.length < state.index.regions.length) return loadCodes(codes);
-      return allItems(allProgress);
-    }
+    if (codes.length) return loadCodes(codes);
     return [];
   }
   if (state.region) {
@@ -915,7 +914,7 @@ function refresh () {
   timer = setTimeout(async () => {
     let items;
     try {
-      items = await currentItems();
+      items = await currentItems(() => seq === refreshSeq);
     } catch (e) {
       console.error('[함께가개] 목록 불러오기 실패', e);
       if (seq === refreshSeq) $('shown').textContent = '데이터를 불러오지 못했어요 — 잠시 뒤 다시 시도해 주세요';
