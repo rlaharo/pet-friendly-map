@@ -24,7 +24,7 @@ const CAT_ORDER = ['hp', 'ph', 'cafe', 'food', 'park', 'stay', 'tour', 'culture'
 const F = { name: 0, cat: 1, detail: 2, lat: 3, lng: 4, addr: 5, sigungu: 6,
             tel: 7, hours: 8, closed: 9, parking: 10, indoor: 11, outdoor: 12,
             maxSize: 13, extraFee: 14, limits: 15, updated: 16, dong: 17 };
-const DATA_VER = '20261218i';
+const DATA_VER = '20261218j';
 const P = { name: 0, kind: 1, lat: 2, lng: 3, addr: 4, sigungu: 5, dong: 6,
             area: 7, fac: 8, tel: 9, hours: 10, fee: 11, note: 12, updated: 13, src: 14 };
 
@@ -962,6 +962,15 @@ async function openPlaceFromUrl () {
   return true;
 }
 
+function countLabel (n) {
+  const label = state.sigungu ? `${state.sigungu} · `
+    : state.favOnly ? '즐겨찾기 · '
+    : state.q && !state.regionPicked ? '전국 검색 · '
+    : state.origin ? '내 주변 · '
+    : state.region ? `${regionName(state.region)} · ` : '전국 · ';
+  return `${label}${n.toLocaleString()}곳`;
+}
+
 /* ---------- 렌더 ---------- */
 function render (items) {
   const nationwide = (state.q && !state.regionPicked) || state.favOnly;
@@ -976,12 +985,7 @@ function render (items) {
   state.visible = list;
   drawMarkers(list);
 
-  const label = state.sigungu ? `${state.sigungu} · `
-    : state.favOnly ? '즐겨찾기 · '
-    : state.q && !state.regionPicked ? '전국 검색 · '
-    : state.origin ? '내 주변 · '
-    : state.region ? `${regionName(state.region)} · ` : '전국 · ';
-  $('shown').textContent = `${label}${list.length.toLocaleString()}곳`;
+  $('shown').textContent = countLabel(list.length);
   $('sheetCount').textContent = list.length.toLocaleString();
   renderNote();
   renderList(list);
@@ -1089,7 +1093,7 @@ function bindEvents () {
   });
 
   $('locate').addEventListener('click', () => {
-    if (!navigator.geolocation) { alert('이 브라우저에서는 위치를 쓸 수 없어요.'); return; }
+    if (!navigator.geolocation) { toast('이 브라우저에서는 위치를 쓸 수 없어요.'); return; }
     $('shown').innerHTML = `<span class="loading"></span> 내 위치 확인 중…`;
     navigator.geolocation.getCurrentPosition(async pos => {
       const { latitude: lat, longitude: lng } = pos.coords;
@@ -1132,8 +1136,8 @@ function bindEvents () {
       }
       if (!isDesktop()) $('results').classList.add('open');
     }, () => {
-      $('shown').textContent = '위치를 가져오지 못했어요';
-      alert('위치를 가져오지 못했어요. 지역을 직접 골라 주세요.');
+      $('shown').textContent = countLabel(state.visible.length);
+      toast('위치를 가져오지 못했어요. 지역을 직접 골라 주세요.');
     }, { enableHighAccuracy: true, timeout: 8000 });
   });
 
