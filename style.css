@@ -325,6 +325,14 @@ a { color: inherit; }
   text-decoration: underline; text-underline-offset: 2px;
 }
 .brand-foot-fb:hover, .brand-foot-fb:focus-visible { color: var(--brand-dark); }
+.brand-foot-note {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 0 14px 9px;
+  font-size: 10px; line-height: 1.5; color: #a7a196;
+  background: var(--cream);
+}
+.brand-foot-note a { color: #a7a196; text-decoration: underline; text-underline-offset: 2px; }
 
 /* ---------- 배지 ---------- */
 .badge {
